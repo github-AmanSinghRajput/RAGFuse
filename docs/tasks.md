@@ -1,6 +1,6 @@
 # Implementation Plan
 
-- [ ] 1. Set up core project infrastructure and dependencies
+- [x] 1. Set up core project infrastructure and dependencies
   - Configure pyproject.toml with all required dependencies (langchain, chromadb, sentence-transformers, fastapi, etc.)
   - Create proper package structure with __init__.py files and imports
   - Set up development dependencies (pytest, black, mypy, pre-commit)
@@ -13,7 +13,7 @@
   - Add type hints and docstrings for all interfaces
   - _Requirements: 7.5, 9.4_
 
-- [ ] 3. Implement Hugging Face embedding provider
+- [x] 3. Implement Hugging Face embedding provider
   - Create HuggingFaceEmbeddings class implementing EmbeddingProvider interface
   - Add support for sentence-transformers models with configurable model names
   - Implement batch processing for multiple documents
@@ -21,7 +21,7 @@
   - Write unit tests for embedding functionality
   - _Requirements: 1.3, 1.4, 7.1_
 
-- [ ] 4. Implement ChromaDB vector store
+- [x] 4. Implement ChromaDB vector store
   - Create ChromaStore class implementing VectorStore interface
   - Implement document storage, similarity search, and deletion operations
   - Add collection management and metadata handling
@@ -29,7 +29,7 @@
   - Write unit tests for vector store operations
   - _Requirements: 2.1, 2.4, 2.5_
 
-- [ ] 5. Implement document processors
+- [x] 5. Implement document processors
   - Create PDFProcessor class for PDF text extraction using pypdf
   - Create TextProcessor class for plain text chunking
   - Implement chunking strategy with configurable size and overlap
@@ -45,7 +45,7 @@
   - Write unit tests with mocked OpenAI responses
   - _Requirements: 3.2, 3.3, 3.4_
 
-- [ ] 7. Create core RAGPipeline class
+- [x] 7. Create core RAGPipeline class
   - Implement RAGPipeline constructor with provider configuration
   - Create add_documents method that orchestrates processing, embedding, and storage
   - Implement ask method that performs retrieval and generation
