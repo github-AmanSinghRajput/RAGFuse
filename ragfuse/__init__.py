@@ -3,8 +3,8 @@ RAGFuse - A modular RAG (Retrieval-Augmented Generation) framework.
 """
 
 __version__ = "0.1.0"
-__author__ = "Your Name"
-__email__ = "your.email@example.com"
+__author__ = "Aman SR"
+__email__ = "rajput.aman900@gmail.com"
 
 from . import embeddings, retrievers, chains, api, utils
 
