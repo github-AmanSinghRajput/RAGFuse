@@ -1,17 +1,26 @@
-from typing import List, Dict, Optional
-from pathlib import Path
+# ragfuse/retrievers/chroma.py
+from __future__ import annotations
+from typing import Any, Dict, List, Optional, Tuple
 import os
 
-# NEW import per deprecation notice
 from langchain_chroma import Chroma
-from langchain_core.documents import Document
+from langchain_core.documents import Document as LCDocument
 from langchain_core.embeddings import Embeddings
 
+from ..interfaces import VectorStore
+from ..models import Document, VectorStoreError
 
-class ChromaVectorStore:
+def _to_lc(doc: Document) -> LCDocument:
+    return LCDocument(page_content=doc.content, metadata=doc.metadata or {})
+
+def _from_lc(lc_doc: LCDocument, score: float | None = None) -> Tuple[Document, float]:
+    d = Document(content=lc_doc.page_content, metadata=dict(lc_doc.metadata or {}))
+    return d, (score if score is not None else 0.0)
+
+class ChromaStore(VectorStore):
     """
-    Thin adapter over langchain-chroma's Chroma.
-    Requires an embedding function at construction.
+    Adapter over langchain-chroma's Chroma that matches our VectorStore interface.
+    IMPORTANT: We bind an embedding_function at init; Chroma then handles vectorization.
     """
 
     def __init__(
@@ -24,36 +33,49 @@ class ChromaVectorStore:
         self.collection_name = collection_name
         os.makedirs(persist_directory, exist_ok=True)
 
-        # Create/load collection WITH embedding function (critical)
         self.db = Chroma(
             collection_name=self.collection_name,
             persist_directory=self.persist_directory,
             embedding_function=embedding_model,
         )
 
-    def build_from_texts(
-        self,
-        texts: List[str],
-        metadatas: List[Dict],
-        embedding_model: Optional[Embeddings] = None,  # kept for API symmetry
-    ):
-        # One-shot build (mostly for demos)
-        self.db = Chroma.from_texts(
-            texts=texts,
-            metadatas=metadatas,
-            embedding=embedding_model or self.db._embedding_function,  # uses provided or existing
-            collection_name=self.collection_name,
-            persist_directory=self.persist_directory,
-        )
+    def add_documents(self, documents: List[Document], embeddings: List[List[float]]) -> None:
+        # Chroma (LangChain) will recompute embeddings from text using the bound embedding fn.
+        # We ignore `embeddings` here to keep API parity across stores.
+        try:
+            self.db.add_documents([_to_lc(d) for d in documents])
+        except Exception as e:
+            raise VectorStoreError(f"Chroma add_documents failed: {e}") from e
 
-    def add_texts(
+    def similarity_search(
         self,
-        texts: List[str],
-        metadatas: Optional[List[Dict]],
-        embedding_model: Optional[Embeddings] = None,  # not needed if already bound
-    ):
-        # Incremental add. Chroma already has the embedding function bound at __init__.
-        self.db.add_texts(texts=texts, metadatas=metadatas or [])
+        query_embedding: List[float],
+        k: int = 5,
+        filters: Optional[Dict[str, Any]] = None,
+    ) -> List[Tuple[Document, float]]:
+        try:
+            # Prefer vector-based search to match our interface:
+            results = self.db.similarity_search_by_vector(
+                embedding=query_embedding, k=k, filter=filters
+            )
+            # Some backends return (doc, score). Chroma returns docs only; we map score=0.0.
+            return [_from_lc(r, None) for r in results]
+        except Exception as e:
+            raise VectorStoreError(f"Chroma similarity_search failed: {e}") from e
 
-    def similarity_search(self, query: str, k: int = 5) -> List[Document]:
-        return self.db.similarity_search(query, k=k)
+    def delete_documents(self, document_ids: List[str]) -> None:
+        try:
+            # LangChain’s Chroma exposes delete by where/filter or ids; simplest is:
+            self.db.delete(ids=document_ids)
+        except Exception as e:
+            raise VectorStoreError(f"Chroma delete_documents failed: {e}") from e
+
+    def get_collection_stats(self) -> Dict[str, Any]:
+        try:
+            return {
+                "collection": self.collection_name,
+                "persist_directory": self.persist_directory,
+                "count": self.db._collection.count() if hasattr(self.db, "_collection") else None,
+            }
+        except Exception:
+            return {"collection": self.collection_name, "persist_directory": self.persist_directory}

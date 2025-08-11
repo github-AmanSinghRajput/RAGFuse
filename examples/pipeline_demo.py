@@ -1,22 +1,13 @@
-from ragfuse.pipeline import RAGPipeline, RAGPipelineConfig
+from ragfuse.config import RAGConfig
+from ragfuse.pipeline import RAGPipeline
 
-rag = RAGPipeline(
-    RAGPipelineConfig(
-        collection_name="company_docs",
-        persist_directory="./chroma_db",
-        chunk_size=1000,
-        chunk_overlap=200,
-    )
-)
+cfg = RAGConfig.from_sources()
+pipe = RAGPipeline(cfg)
 
-rag.add_documents([
-    "Employees are entitled to 20 days of annual leave.",
-    "LangChain helps build LLM applications easily."
-], assume_text=True)
+# ingest a PDF or TXT (or pass raw text)
+report = pipe.add_documents(["docs/sample.txt"])
+print(report)
 
-response = rag.ask("What is our leave policy?", k=3)
-
-print("\nAnswer:", response["answer"])
-print("\nSources:")
-for src in response["sources"]:
-    print(" -", src)
+resp = pipe.ask("What is RAG?")
+print(resp.answer)
+print([s.metadata.get("source") for s in resp.sources])

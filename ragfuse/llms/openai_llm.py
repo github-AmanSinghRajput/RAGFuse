@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import os
+from typing import Any, Dict, List, Optional
+
+from openai import OpenAI
+
+from ..interfaces import LLMProvider
+from ..models import Document, LLMResponse, LLMError
+
+
+class OpenAILLM(LLMProvider):
+    """
+    OpenAI LLM provider (non-streaming by default; streaming flag accepted but ignored for now).
+    Respects a custom base_url to support self-hosted/vLLM-compatible endpoints.
+    """
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: str = "gpt-4o",
+        temperature: float = 0.1,
+        max_tokens: int = 1000,
+        base_url: Optional[str] = None,
+    ):
+        key = api_key or os.getenv("OPENAI_API_KEY")
+        if not key:
+            raise LLMError("OpenAI API key missing. Set OPENAI_API_KEY or pass api_key.")
+        self.model = model
+        self.temperature = float(temperature)
+        self.max_tokens = int(max_tokens)
+        self.client = OpenAI(api_key=key, base_url=base_url) if base_url else OpenAI(api_key=key)
+
+    def _build_messages(
+        self,
+        query: str,
+        context_documents: List[Document],
+        system_prompt: Optional[str],
+    ):
+        # assemble a compact, source-cited prompt
+        context_blocks = []
+        for i, d in enumerate(context_documents, 1):
+            src = d.metadata.get("source") if d.metadata else None
+            header = f"[Doc {i}{f' — {src}' if src else ''}]"
+            context_blocks.append(f"{header}\n{d.content}")
+        context_text = "\n\n".join(context_blocks).strip() or "No relevant context found."
+
+        system = system_prompt or (
+            "You are a helpful assistant that answers the question ONLY using the provided context. "
+            "If the context is insufficient, say you don't have enough information. Include brief citations like [Doc 1], [Doc 2] when relevant."
+        )
+
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": f"Context:\n{context_text}\n\nQuestion: {query}"},
+        ]
+        return messages
+
+    def generate_response(
+        self,
+        query: str,
+        context_documents: List[Document],
+        *,
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        streaming: bool = False,
+        extra_params: Optional[Dict[str, Any]] = None,
+    ) -> LLMResponse:
+        try:
+            messages = self._build_messages(query, context_documents, system_prompt)
+            params: Dict[str, Any] = {
+                "model": self.model,
+                "messages": messages,
+                "temperature": self.temperature if temperature is None else float(temperature),
+                "max_tokens": self.max_tokens if max_tokens is None else int(max_tokens),
+            }
+            if extra_params:
+                params.update(extra_params)
+
+            # Non-streaming (simple, reliable)
+            resp = self.client.chat.completions.create(**params)
+            content = resp.choices[0].message.content or ""
+            usage = getattr(resp, "usage", None)
+            tokens_used = (usage.total_tokens if usage and hasattr(usage, "total_tokens") else 0)
+            finish_reason = resp.choices[0].finish_reason or "stop"
+
+            return LLMResponse(
+                text=content,
+                tokens_used=int(tokens_used),
+                model_name=self.model,
+                finish_reason=finish_reason,
+                metadata={"provider": "openai"},
+            )
+
+        except Exception as e:
+            raise LLMError(f"OpenAI generation failed: {e}") from e

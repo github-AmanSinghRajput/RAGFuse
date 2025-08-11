@@ -1,115 +1,124 @@
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import List, Union, Optional
+
+import time
 from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Union
 
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain.chains import RetrievalQA
-from langchain_openai import ChatOpenAI
-
-from ragfuse.embeddings.huggingface import HuggingFaceEmbeddingProvider
-from ragfuse.retrievers.chroma import ChromaVectorStore
-from ragfuse.utils.processors import TextProcessor, PDFProcessor
-from dotenv import load_dotenv
-load_dotenv()
-
-@dataclass
-class RAGPipelineConfig:
-    embedding_model_name: str = "sentence-transformers/all-MiniLM-L6-v2"
-    vector_store: str = "chroma"
-    collection_name: str = "ragfuse_default"
-    persist_directory: str = "./chroma_db"
-    chunk_size: int = 1000
-    chunk_overlap: int = 200
+from .config import RAGConfig
+from .models import Document, RAGResponse, ConfigurationError
+from .providers.registry import (
+    create_embedding_provider,
+    create_vector_store,
+    create_llm_provider,
+)
+from .utils.processors import TextProcessor, PDFProcessor
 
 
 class RAGPipeline:
-    def __init__(self, config: Optional[RAGPipelineConfig] = None):
-        self.config = config or RAGPipelineConfig()
+    """
+    Provider-agnostic RAG pipeline driven by RAGConfig and provider registry.
+    """
+
+    def __init__(self, config: Optional[RAGConfig] = None, **config_overrides):
+        # Allow overrides as dict (used by notebooks/scripts)
+        if config and config_overrides:
+            # If both provided, merge via model_dump + update overrides
+            base = config.model_dump()
+            base.update(config_overrides)
+            self.config = RAGConfig(**base)
+        elif config:
+            self.config = config
+        else:
+            # No config supplied; build from overrides/env only
+            dict_cfg = config_overrides if config_overrides else None
+            self.config = RAGConfig.from_sources(dict_config=dict_cfg)
+
+        # Providers
+        self.embedding_provider = create_embedding_provider(self.config)
+        self.vector_store = create_vector_store(self.config, self.embedding_provider)
+        self.llm = create_llm_provider(self.config)
+
+        # Processors
+        proc_cfg = self.config.processing
+        self.text_processor = TextProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
+        self.pdf_processor = PDFProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
+
+    # ------------- Ingestion -------------
+
+    def _process_source(self, src: Union[str, Path]) -> List[Document]:
+        p = Path(src)
+        if p.exists():
+            if p.suffix.lower() == ".pdf":
+                return self.pdf_processor.process(p)
+            elif p.suffix.lower() in {".txt", ".text"}:
+                return self.text_processor.process(p)
+            else:
+                # fallback: treat as text file
+                return self.text_processor.process(p)
+        # treat as inline text
+        return self.text_processor.process(str(src))
+
+    def add_documents(self, documents: List[Union[str, Path]]) -> Dict[str, Any]:
+        """
+        Ingest a list of paths or raw text strings.
+        Returns a small report dict (counts, timings).
+        """
+        t0 = time.time()
+        chunked_docs: List[Document] = []
+        for src in documents:
+            chunked_docs.extend(self._process_source(src))
 
         # Embeddings
-        self.embedder = HuggingFaceEmbeddingProvider(self.config.embedding_model_name)
+        texts = [d.content for d in chunked_docs]
+        embeddings = self.embedding_provider.embed_documents(texts)
 
-        # Vector store (only Chroma in v0)
-        if self.config.vector_store != "chroma":
-            raise ValueError("Only 'chroma' is supported in v0. More stores coming soon.")
-        self.store = ChromaVectorStore(
-            embedding_model=self.embedder.embedding_model,
-            collection_name=self.config.collection_name,
-            persist_directory=self.config.persist_directory,
-        )
-
-        # ✅ Add back the processors
-        self.txt = TextProcessor(
-            chunk_size=self.config.chunk_size,
-            chunk_overlap=self.config.chunk_overlap
-        )
-        self.pdf = PDFProcessor(
-            chunk_size=self.config.chunk_size,
-            chunk_overlap=self.config.chunk_overlap
-        )
-
-    def add_documents(self, items: List[Union[str, Path]], assume_text: bool = False):
-        """
-        Ingests a list of paths or raw strings.
-        - If it's a file path: detects .pdf or .txt
-        - If it's a raw string: set assume_text=True OR it will try to find the file
-        """
-        texts: List[str] = []
-        metas: List[dict] = []
-
-        for it in items:
-            if isinstance(it, Path):
-                it = str(it)
-
-            if not assume_text and isinstance(it, str) and Path(it).exists():
-                # path mode
-                p = Path(it)
-                if p.suffix.lower() == ".pdf":
-                    chunks = self.pdf.from_file(p)
-                elif p.suffix.lower() in {".txt", ".md"}:
-                    chunks = self.txt.from_file(p)
-                else:
-                    # fallback: try read as text; if fails, skip
-                    try:
-                        chunks = self.txt.from_file(p)
-                    except Exception:
-                        print(f"[skip] Unsupported file type: {p}")
-                        continue
-            else:
-                # raw text mode
-                chunks = self.txt.from_text(str(it), source="inline")
-
-            for ch in chunks:
-                texts.append(ch.text)
-                metas.append(ch.metadata)
-
-        if not texts:
-            raise ValueError("No documents to ingest (after processing).")
-
-        # Incremental add to Chroma
-        self.store.add_texts(texts, metas, self.embedder.embedding_model)
-
-    def ask(self, question: str, k: int = 5) -> str:
-        """
-        Retrieval + Generation
-        """
-        retriever = self.store.db.as_retriever(search_kwargs={"k": k})
-
-        # Use OpenAI LLM (requires OPENAI_API_KEY in env)
-        llm = ChatOpenAI(model="gpt-4o", temperature=0)
-
-        qa_chain = RetrievalQA.from_chain_type(
-            llm=llm,
-            retriever=retriever,
-            return_source_documents=True
-        )
-
-        result = qa_chain.invoke({"query": question})
-        answer = result["result"]
-        sources = result["source_documents"]
+        # Store (Chroma ignores embeddings and recomputes internally; other stores will use them)
+        self.vector_store.add_documents(chunked_docs, embeddings)
 
         return {
-            "answer": answer,
-            "sources": [doc.metadata for doc in sources]
+            "documents_ingested": len(documents),
+            "chunks_indexed": len(chunked_docs),
+            "elapsed_sec": round(time.time() - t0, 3),
         }
+
+    # ------------- Querying -------------
+
+    def get_similar_documents(self, query: str, k: Optional[int] = None) -> List[Document]:
+        k = k or self.config.processing.max_documents_per_query
+        q_emb = self.embedding_provider.embed_query(query)
+        results = self.vector_store.similarity_search(query_embedding=q_emb, k=int(k))
+        # results: List[Tuple[Document, score]]
+        return [doc for (doc, _) in results]
+
+    def ask(
+        self,
+        question: str,
+        *,
+        system_prompt: Optional[str] = None,
+        k: Optional[int] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        streaming: bool = False,
+        extra_llm_params: Optional[Dict[str, Any]] = None,
+    ) -> RAGResponse:
+        t0 = time.time()
+        k = k or self.config.processing.max_documents_per_query
+        retrieved = self.get_similar_documents(question, k=k)
+
+        llm_resp = self.llm.generate_response(
+            question,
+            retrieved,
+            system_prompt=system_prompt,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            streaming=streaming,
+            extra_params=extra_llm_params,
+        )
+
+        return RAGResponse(
+            answer=llm_resp.text,
+            sources=retrieved,
+            confidence_score=0.0,  # optional: compute from scores later
+            processing_time=round(time.time() - t0, 3),
+            metadata={"llm_model": llm_resp.model_name, "provider": "openai"},
+        )

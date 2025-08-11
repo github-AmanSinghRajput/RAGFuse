@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any, Dict, Iterable, List, Optional, Protocol, Tuple
+
+from .models import Document, LLMResponse
+
+
+# Optional: a simple progress callback protocol (message, current, total)
+class ProgressCallback(Protocol):
+    def __call__(self, message: str, current: int, total: Optional[int] = None) -> None: ...
+
+
+# =========================
+# Embeddings
+# =========================
+
+class EmbeddingProvider(ABC):
+    """Interface for embedding text and queries."""
+    @abstractmethod
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        """Return embeddings for a batch of texts in the same order."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def embed_query(self, text: str) -> List[float]:
+        """Return a single embedding for a query string."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_dimension(self) -> int:
+        """Return the embedding dimension for this provider."""
+        raise NotImplementedError
+
+
+# =========================
+# Vector Store
+# =========================
+
+class VectorStore(ABC):
+    """Interface for storing and retrieving vector-embedded documents."""
+    @abstractmethod
+    def add_documents(self, documents: List[Document], embeddings: List[List[float]]) -> None:
+        """Persist documents and their embeddings."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def similarity_search(
+        self,
+        query_embedding: List[float],
+        k: int = 5,
+        filters: Optional[Dict[str, Any]] = None,
+    ) -> List[Tuple[Document, float]]:
+        """
+        Return top-k (Document, score) tuples most similar to the query embedding.
+        Score convention: higher means more similar (unless documented otherwise).
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def delete_documents(self, document_ids: List[str]) -> None:
+        """Delete documents by their IDs, if stored."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_collection_stats(self) -> Dict[str, Any]:
+        """Return store-specific stats: size, dimensions, index info, etc."""
+        raise NotImplementedError
+
+
+# =========================
+# Document Processing
+# =========================
+
+class DocumentProcessor(ABC):
+    """
+    Interface to convert arbitrary inputs into chunked `Document`s.
+    Concrete processors (PDF, Text, Markdown, Docx) should implement this.
+    """
+    @abstractmethod
+    def process(self, source: Any) -> List[Document]:
+        """
+        Convert `source` (path/bytes/str) into a list of chunked Documents with metadata.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def supports_format(self, fmt: str) -> bool:
+        """Return True if this processor supports the given format (e.g., 'pdf', 'txt')."""
+        raise NotImplementedError
+
+
+# =========================
+# LLM Provider
+# =========================
+
+class LLMProvider(ABC):
+    """
+    Interface to generate responses from an LLM given a user query and retrieved context.
+    Implementations may be API-based (OpenAI, Anthropic, Gemini, etc.) or local (HF/ollama).
+    """
+    @abstractmethod
+    def generate_response(
+        self,
+        query: str,
+        context_documents: List[Document],
+        *,
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        streaming: bool = False,
+        extra_params: Optional[Dict[str, Any]] = None,
+    ) -> LLMResponse:
+        """
+        Produce a final answer string (plus token usage, metadata, etc.).
+        If `streaming=True`, implementations may still return the full LLMResponse after completion.
+        """
+        raise NotImplementedError

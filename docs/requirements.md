@@ -92,8 +92,10 @@ The core value proposition is reducing the complexity and development time requi
 1. WHEN configuring embeddings THEN the system SHALL allow specification of any Hugging Face sentence-transformer model
 2. WHEN configuring LLMs THEN the system SHALL support OpenAI, Anthropic, and local Hugging Face models
 3. WHEN configuring databases THEN the system SHALL accept connection strings and API keys through environment variables
-4. WHEN extending functionality THEN the system SHALL provide plugin interfaces for custom document processors
-5. WHEN deploying THEN the system SHALL support configuration through YAML files, environment variables, and Python dictionaries
+4. WHEN loading configuration THEN the system SHALL merge configs with precedence: Python dict < YAML file < environment variables
+5. WHEN extending functionality THEN the system SHALL provide plugin interfaces for custom document processors
+6. WHEN deploying THEN the system SHALL support configuration through YAML files, environment variables, and Python dictionaries
+7. IF required API keys or models are missing THEN the system SHALL provide clear error messages with setup instructions
 
 ### Requirement 8: Pre-built Chain Templates
 
