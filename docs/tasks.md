@@ -11,7 +11,7 @@
   - Set up dev dependencies (pytest, black, mypy, pre-commit)
   - _Requirements: 10.1, 10.2_
 
-- [ ] 2. Implement base interfaces and data models
+- [x] 2. Implement base interfaces and data models
 
   - Create core data models: Document, RAGResponse, EmbeddingResult, LLMResponse, RAGConfig
   - Define abstract base classes: EmbeddingProvider, VectorStore, DocumentProcessor, LLMProvider
@@ -19,7 +19,7 @@
   - Add type hints and docstrings for all interfaces
   - _Requirements: 7.5, 9.4_
 
-- [ ] 3. Implement configuration system (moved earlier from task 15)
+- [x] 3. Implement configuration system (moved earlier from task 15)
 
   - Load from environment variables, YAML files, and Python dictionaries
   - Validate provider names & required parameters
@@ -49,7 +49,7 @@
   - Preserve metadata during processing
   - _Requirements: 1.1, 1.2, 1.4_
 
-- [ ] 7. Implement OpenAI LLM provider (first API LLM)
+- [x] 7. Implement OpenAI LLM provider (first API LLM)
 
   - OpenAILLM implementing LLMProvider interface
   - Support multiple models (gpt-4, gpt-4o, gpt-3.5)
@@ -67,7 +67,7 @@
 
 **Goal**: Make the MVP usable from terminal & API.
 
-- [ ] 9. Implement simple Python API with progress indicators
+- [x] 9. Implement simple Python API with progress indicators
 
   - Add progress bars for document processing using tqdm
   - Implement status callbacks for long-running operations
@@ -76,7 +76,7 @@
   - Write examples demonstrating the simple API usage
   - _Requirements: 4.5, 5.4_
 
-- [ ] 10. Create CLI tool interface
+- [x] 10. Create CLI tool interface
 
   - Implement ragfuse CLI command with subcommands (init, ingest, ask, serve)
   - Create configuration file support (YAML/JSON) for CLI operations
@@ -85,7 +85,7 @@
   - Write integration tests for CLI functionality
   - _Requirements: 5.1, 5.2, 5.3, 5.5_
 
-- [ ] 11. Implement FastAPI REST server
+- [x] 11. Implement FastAPI REST server
   - Create FastAPI application with /ingest and /query endpoints
   - Implement file upload handling for document ingestion
   - Add JSON request/response models with proper validation

@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Union
-
+from tqdm import tqdm
 from .config import RAGConfig
 from .models import Document, RAGResponse, ConfigurationError
 from .providers.registry import (
@@ -65,16 +65,28 @@ class RAGPipeline:
         """
         t0 = time.time()
         chunked_docs: List[Document] = []
-        for src in documents:
+    
+        # 1) Process sources (files or inline text)
+        for src in tqdm(documents, desc="Processing files"):
             chunked_docs.extend(self._process_source(src))
-
-        # Embeddings
+    
+        if not chunked_docs:
+            return {"documents_ingested": 0, "chunks_indexed": 0, "elapsed_sec": 0.0}
+    
+        # 2) Embed in batches
         texts = [d.content for d in chunked_docs]
-        embeddings = self.embedding_provider.embed_documents(texts)
-
-        # Store (Chroma ignores embeddings and recomputes internally; other stores will use them)
-        self.vector_store.add_documents(chunked_docs, embeddings)
-
+        all_embeddings: List[List[float]] = []
+        bs = max(1, getattr(self.config.embeddings, "batch_size", 32))
+        for i in tqdm(range(0, len(texts), bs), desc="Embedding chunks"):
+            batch = texts[i : i + bs]
+            all_embeddings.extend(self.embedding_provider.embed_documents(batch))
+    
+        # 3) Store in batches
+        for i in tqdm(range(0, len(chunked_docs), bs), desc="Storing chunks"):
+            batch_docs = chunked_docs[i : i + bs]
+            batch_embeds = all_embeddings[i : i + len(batch_docs)]
+            self.vector_store.add_documents(batch_docs, batch_embeds)
+    
         return {
             "documents_ingested": len(documents),
             "chunks_indexed": len(chunked_docs),

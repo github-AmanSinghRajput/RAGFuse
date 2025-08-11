@@ -3,7 +3,7 @@ name = "ragfuse"
 version = "0.1.0"
 description = ""
 authors = [
-    {name = "github-AmanSinghRajput",email = "rajput.aman900@gmail.com"}
+    { name = "github-AmanSinghRajput", email = "rajput.aman900@gmail.com" }
 ]
 readme = "README.md"
 requires-python = ">=3.10,<4.0"
@@ -20,10 +20,22 @@ dependencies = [
     "langchain-openai (>=0.3.29,<0.4.0)",
     "openai (>=1.99.5,<2.0.0)",
     "pydantic (>=2,<3)",
-    "pyyaml (>=6.0.2,<7.0.0)"
+    "pyyaml (>=6.0.2,<7.0.0)",
+    "typer (>=0.12,<1.0)"
 ]
-
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[project.scripts]
+ragfuse = "ragfuse.cli:main"
+ragfuse-api = "ragfuse.api.server:run"
+
+[tool.poetry.group.api]
+optional = true
+
+[tool.poetry.group.api.dependencies]
+fastapi = ">=0.116.1,<0.117.0"
+uvicorn = { version = ">=0.35.0,<0.36.0", extras = ["standard"] }
+python-multipart = ">=0.0.20,<0.0.21"
