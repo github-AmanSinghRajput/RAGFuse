@@ -1,0 +1,3 @@
+RAGFuse is an open‑source, vendor‑agnostic RAG toolkit. It lets you plug any embedding model, any vector store (Chroma, Pinecone, Weaviate…), and any LLM (OpenAI, Anthropic, Gemini, local HF/Ollama) using a clean, production‑ready API. 
+Core pieces: document processors, embedding providers, vector stores, and LLM providers wired by a simple RAGPipeline. 
+It supports CLI and FastAPI endpoints to ingest files and ask questions over your knowledge base.

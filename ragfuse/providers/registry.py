@@ -11,6 +11,7 @@ from ..embeddings.huggingface import HuggingFaceEmbeddingProvider
 
 # Vector stores
 from ..retrievers.chroma import ChromaStore  # make sure folder is `retrievers/`
+from ..retrievers.pinecone_store import PineconeStore
 
 # LLMs
 from ..llms.openai_llm import OpenAILLM
@@ -28,13 +29,10 @@ def create_embedding_provider(cfg: RAGConfig) -> EmbeddingProvider:
 def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -> VectorStore:
     provider = cfg.vector_store.provider
 
-    # We need a LangChain Embeddings object for ChromaStore.
-    # Our HF provider exposes `.embedding_model` (langchain_huggingface.HuggingFaceEmbeddings).
     if provider == "chroma":
         if not hasattr(embedding_provider, "embedding_model"):
             raise ConfigurationError(
-                "Chroma requires a LangChain Embeddings object. "
-                "Use the HuggingFace embedding provider or adapt your provider to expose `.embedding_model`."
+                "Chroma requires a LangChain Embeddings object. Use HuggingFaceEmbeddingProvider."
             )
         lc_embeddings = getattr(embedding_provider, "embedding_model")
         return ChromaStore(
@@ -43,8 +41,27 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
             persist_directory=cfg.vector_store.persist_directory or "./chroma_db",
         )
 
-    # (Future) Pinecone/Weaviate: will use cfg.vector_store.{pinecone_*, weaviate_*}
+    if provider == "pinecone":
+        dim = embedding_provider.get_dimension()
+        index_name = (
+            cfg.vector_store.pinecone_index
+            or f"ragfuse-{cfg.vector_store.collection}"
+        )
+        namespace = cfg.vector_store.pinecone_namespace or cfg.vector_store.collection
+        # Reuse environment field as region if provided; fallback to us-east-1
+        region = cfg.vector_store.pinecone_environment or "us-east-1"
+        return PineconeStore(
+            api_key=cfg.vector_store.pinecone_api_key,
+            index_name=index_name,
+            dimension=dim,
+            namespace=namespace,
+            metric="cosine",
+            cloud="aws",
+            region=region,
+        )
+
     raise ConfigurationError(f"Unsupported vector store provider: {provider}")
+
 
 
 def create_llm_provider(cfg: RAGConfig) -> LLMProvider:
