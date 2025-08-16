@@ -98,6 +98,18 @@ We use `pytest`. (Full test suite coming in Phase 5.)
 poetry run pytest -q
 ```
 
+### Local Test Matrix
+
+By default, tests use **Chroma** (no external dependencies). To test **Pinecone** or **Weaviate**:
+
+```bash
+# Test with Pinecone (requires API key in .env)
+RAGFUSE_VECTOR_STORE_PROVIDER=pinecone poetry run pytest -q
+
+# Test with Weaviate (requires URL/API key in .env)
+RAGFUSE_VECTOR_STORE_PROVIDER=weaviate poetry run pytest -q
+```
+
 If you add a provider or API surface, add tests covering the new code paths.
 
 ---
@@ -131,7 +143,6 @@ Use concise, conventional messages. Examples:
 
 ## Roadmap
 
-- Vector stores: Pinecone, Weaviate
 - LLMs (APIs): Anthropic, Gemini, Mistral, Groq, Cohere
 - Local LLMs: HF Transformers, Ollama / vLLM
 - Chain templates and multi-step workflows

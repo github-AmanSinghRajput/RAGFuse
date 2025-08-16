@@ -98,7 +98,7 @@
 
 **Goal**: Support more vector stores & LLMs (API + local).
 
-- [ ] 12. Add Pinecone vector store support
+- [x] 12. Add Pinecone vector store support — COMPLETE ✅
 
   - Create PineconeStore class implementing VectorStore interface
   - Implement connection management with API key authentication
@@ -107,12 +107,12 @@
   - Write unit tests with mocked Pinecone client
   - _Requirements: 2.2, 2.5, 7.3_
 
-- [ ] 13. Add Weaviate vector store support
+- [x] 13. Add Weaviate vector store support — COMPLETE ✅
 
   - Create WeaviateStore class implementing VectorStore interface
   - Implement schema management and class creation
   - Add support for both cloud and self-hosted Weaviate instances
-  - Include metadata filtering and hybrid search capabilities
+  - Include metadata filtering and hybrid search capabilities (BM25+vector hybrid & metadata filters optional)
   - Write unit tests with mocked Weaviate client
   - _Requirements: 2.3, 2.5, 7.3_
 

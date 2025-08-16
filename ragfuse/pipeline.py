@@ -11,7 +11,7 @@ from .providers.registry import (
     create_vector_store,
     create_llm_provider,
 )
-from .utils.processors import TextProcessor, PDFProcessor
+from .utils.processors import TextProcessor, PDFProcessor, DocxProcessor
 
 
 class RAGPipeline:
@@ -42,6 +42,7 @@ class RAGPipeline:
         proc_cfg = self.config.processing
         self.text_processor = TextProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
         self.pdf_processor = PDFProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
+        self.docx_processor = DocxProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
 
     # ------------- Ingestion -------------
 
@@ -50,6 +51,8 @@ class RAGPipeline:
         if p.exists():
             if p.suffix.lower() == ".pdf":
                 return self.pdf_processor.process(p)
+            elif p.suffix.lower() == ".docx":                      
+                return self.docx_processor.process(p)
             elif p.suffix.lower() in {".txt", ".text"}:
                 return self.text_processor.process(p)
             else:
@@ -95,11 +98,12 @@ class RAGPipeline:
 
     # ------------- Querying -------------
 
-    def get_similar_documents(self, query: str, k: Optional[int] = None) -> List[Document]:
+    def get_similar_documents(self, query: str, k: Optional[int] = None, *, hybrid: bool = False) -> List[Document]:
         k = k or self.config.processing.max_documents_per_query
         q_emb = self.embedding_provider.embed_query(query)
-        results = self.vector_store.similarity_search(query_embedding=q_emb, k=int(k))
-        # results: List[Tuple[Document, score]]
+        # Only send filters when hybrid is requested (Weaviate will use BM25+vector)
+        filters = {"query_text": query} if hybrid else None
+        results = self.vector_store.similarity_search(query_embedding=q_emb, k=int(k), filters=filters)
         return [doc for (doc, _) in results]
 
     def ask(
@@ -112,11 +116,11 @@ class RAGPipeline:
         max_tokens: Optional[int] = None,
         streaming: bool = False,
         extra_llm_params: Optional[Dict[str, Any]] = None,
+        hybrid: bool = False,   # <--- NEW
     ) -> RAGResponse:
         t0 = time.time()
         k = k or self.config.processing.max_documents_per_query
-        retrieved = self.get_similar_documents(question, k=k)
-
+        retrieved = self.get_similar_documents(question, k=k, hybrid=hybrid)
         llm_resp = self.llm.generate_response(
             question,
             retrieved,
@@ -126,11 +130,30 @@ class RAGPipeline:
             streaming=streaming,
             extra_params=extra_llm_params,
         )
-
         return RAGResponse(
             answer=llm_resp.text,
             sources=retrieved,
-            confidence_score=0.0,  # optional: compute from scores later
+            confidence_score=0.0,
             processing_time=round(time.time() - t0, 3),
             metadata={"llm_model": llm_resp.model_name, "provider": "openai"},
         )
+
+    def delete_by_ids(self, ids: List[str]) -> None:
+        self.vector_store.delete_documents(ids)
+
+    def purge_vector_store(self) -> None:
+        # Store-specific optional hooks
+        if hasattr(self.vector_store, "purge_all"):
+            self.vector_store.purge_all()  # Weaviate
+            return
+        # Pinecone: delete namespace if implemented in your PineconeStore
+        if hasattr(self.vector_store, "purge_namespace"):
+            self.vector_store.purge_namespace()  # Pinecone
+            return
+        # Chroma: clear collection if supported
+        if hasattr(self.vector_store, "clear"):
+            self.vector_store.clear()
+            return
+        raise RuntimeError("Purge is not implemented for this vector store.")
+    
+

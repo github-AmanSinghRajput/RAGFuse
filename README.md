@@ -7,7 +7,7 @@ Swap embeddings, vector stores, and LLMs via config — run locally or with API 
 
 ## Features
 
-- 🔌 **Pluggable providers**: Hugging Face embeddings, Chroma (now), Pinecone/Weaviate (next), OpenAI LLM (now), more coming.
+- 🔌 **Pluggable providers**: Hugging Face embeddings, Chroma (now), Pinecone & Weaviate (now), OpenAI LLM (now), more coming.
 - 🧱 **Simple pipeline**: `RAGPipeline.add_documents()` → `RAGPipeline.ask()`.
 - 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
 - ⚙️ **Config-first**: Environment variables or YAML drive providers and options.
@@ -52,6 +52,9 @@ poetry run ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./c
 
 # Ask a question
 poetry run ragfuse ask "What is RAG?" --collection demo-v1 --persist-dir ./chroma_db
+
+# Use hybrid search (BM25 + vector) with Weaviate
+poetry run ragfuse ask "What is RAG?" --hybrid
 ```
 
 ---
@@ -95,6 +98,7 @@ poetry run ragfuse-api
   - Query params:  
     - `question`: your question (string, required)  
     - `top_k`: number of chunks to retrieve (int, default 3)  
+    - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
     - `collection` (optional)
 
 **Examples**
@@ -105,6 +109,9 @@ curl -X POST "http://127.0.0.1:8000/ingest"   -F "files=@docs/sample.txt"   -F "
 
 # Query
 curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&top_k=3&collection=demo-v1"
+
+# Query with hybrid search
+curl "http://127.0.0.1:8000/query?question=What%20is%20RAG&top_k=3&hybrid=true"
 ```
 
 ---
@@ -118,8 +125,18 @@ RAGFuse reads from **environment variables** (and later YAML). Common vars:
 | `OPENAI_API_KEY` | API key for OpenAI (when `llm.provider=openai`) |
 | `RAGFUSE_LLM_PROVIDER` | e.g., `openai` |
 | `RAGFUSE_LLM_MODEL` | e.g., `gpt-4o` |
+| `RAGFUSE_VECTOR_STORE_PROVIDER` | `chroma` \| `pinecone` \| `weaviate` |
 | `RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY` | Chroma persistence folder (e.g., `./chroma_db`) |
 | `RAGFUSE_EMBEDDINGS_MODEL` | HF sentence-transformer model (default `all-MiniLM-L6-v2`) |
+| **Pinecone** | |
+| `RAGFUSE_VECTOR_STORE_PINECONE_API_KEY` | `pcsk_...` |
+| `RAGFUSE_VECTOR_STORE_PINECONE_INDEX` | `your-index` |
+| `RAGFUSE_VECTOR_STORE_PINECONE_NAMESPACE` | `default` (or team/project) |
+| `RAGFUSE_VECTOR_STORE_PINECONE_ENVIRONMENT` | `us-east-1` (or your region) |
+| **Weaviate** | |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_URL` | `https://<cluster-id>.<region>.weaviate.cloud` |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_API_KEY` | `<wcs-api-key>` |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_CLASS` | `RAGFuseDocuments` |
 | `TOKENIZERS_PARALLELISM` | set `false` to silence HF tokenizers warning |
 
 **YAML (optional, coming soon):**
@@ -155,6 +172,8 @@ ragfuse/
     registry.py              # Creates providers from config
   retrievers/
     chroma.py                # Chroma vector store adapter
+    pinecone_store.py        # Pinecone vector store adapter
+    weaviate_store.py        # Weaviate vector store adapter
   utils/
     processors.py            # PDF/Text processors
   config.py                  # RAGConfig
@@ -171,7 +190,6 @@ docs/
 
 ## Roadmap
 
-- Vector stores: **Pinecone**, **Weaviate**
 - LLMs (APIs): Anthropic, Gemini, Mistral, Groq, Cohere
 - Local LLMs: HF Transformers, Ollama / vLLM
 - Dedupe on ingest, metadata filters, chain templates

@@ -50,18 +50,55 @@ def ask(
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
     collection: Optional[str] = typer.Option(None, "--collection", "-n", help="Vector-store collection name."),
     persist_dir: Optional[str] = typer.Option(None, "--persist-dir", "-p", help="Chroma persist directory."),
+    hybrid: bool = typer.Option(False, "--hybrid/--no-hybrid", help="Use hybrid search when supported (e.g., Weaviate)."),
 ):
     """
     Ask a question against the knowledge base.
     """
     cfg = build_config(config, collection, persist_dir)
     pipe = RAGPipeline(cfg)
-    resp = pipe.ask(question, k=k)
+    resp = pipe.ask(question, k=k, hybrid=hybrid)
     typer.echo("\nAnswer:\n" + resp.answer + "\n")
     typer.echo("Sources:")
     for i, s in enumerate(resp.sources, 1):
         src = (s.metadata or {}).get("source")
         typer.echo(f"  [{i}] {src}")
+
+@app.command()
+def delete(
+    ids: List[str] = typer.Argument(..., help="One or more document IDs to delete from the vector store."),
+    config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
+    collection: Optional[str] = typer.Option(None, "--collection", help="Override collection/class name."),
+    persist_dir: Optional[Path] = typer.Option(None, "--persist-dir", help="Override local persist dir."),
+):
+    """Delete specific documents by ID."""
+    cfg = build_config(config, collection, persist_dir)
+    pipe = RAGPipeline(cfg)
+    pipe.delete_by_ids(ids)
+    typer.echo({"deleted": len(ids)})
+
+
+@app.command()
+def purge(
+    config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
+    collection: Optional[str] = typer.Option(None, "--collection", help="Override collection/class name."),
+    persist_dir: Optional[Path] = typer.Option(None, "--persist-dir", help="Override local persist dir."),
+    yes: bool = typer.Option(False, "--yes", help="Confirm destructive operation."),
+):
+    """
+    DANGEROUS: Clear the entire collection/class in the vector store.
+    For Weaviate, drops & recreates the class. For Pinecone, deletes namespace.
+    For Chroma, clears the collection.
+    """
+    if not yes:
+        typer.echo("Refusing to purge without --yes")
+        raise typer.Exit(code=1)
+
+    cfg = build_config(config, collection, persist_dir)
+    pipe = RAGPipeline(cfg)
+    pipe.purge_vector_store()
+    typer.echo({"purged": True})
+
 
 def main():
     app()

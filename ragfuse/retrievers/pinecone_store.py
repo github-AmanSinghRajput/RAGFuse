@@ -81,7 +81,9 @@ class PineconeStore(VectorStore):
 
     # ---------- VectorStore interface ----------
 
-    def add_documents(self, documents: List[Document], embeddings: List[List[float]]) -> None:
+    def add_documents(
+        self, documents: List[Document], embeddings: List[List[float]]
+    ) -> None:
         try:
             if len(documents) != len(embeddings):
                 raise VectorStoreError("documents and embeddings lengths do not match")
@@ -98,11 +100,13 @@ class PineconeStore(VectorStore):
 
                 meta = _sanitize_metadata(meta)
 
-                vectors.append({
-                    "id": doc.doc_id or str(uuid4()),
-                    "values": emb,
-                    "metadata": meta,
-                })
+                vectors.append(
+                    {
+                        "id": doc.doc_id or str(uuid4()),
+                        "values": emb,
+                        "metadata": meta,
+                    }
+                )
 
             # Upsert to the configured namespace
             self.index.upsert(vectors=vectors, namespace=self.namespace)

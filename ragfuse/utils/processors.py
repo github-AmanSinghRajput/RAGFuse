@@ -1,12 +1,20 @@
 # ragfuse/utils/processors.py
 from __future__ import annotations
-from typing import List, Union
+from typing import List, Dict, Any, Union
 from pathlib import Path
 
 from pypdf import PdfReader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from ..interfaces import DocumentProcessor
+from ..models import Document
+
+try:
+    from docx import Document as _DocxDocument
+    _HAS_DOCX = True
+except Exception:
+    _HAS_DOCX = False
+
 from ..models import Document
 
 class TextProcessor(DocumentProcessor):
@@ -67,3 +75,64 @@ class PDFProcessor(DocumentProcessor):
 
     def supports_format(self, fmt: str) -> bool:
         return fmt.lower() == "pdf"
+
+class DocxProcessor:
+    """
+    Extract text from a .docx, then chunk like the others.
+    """
+    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+
+    def _read_docx_text(self, path: Path) -> str:
+        if not _HAS_DOCX:
+            raise RuntimeError(
+                "python-docx is not installed. Install it with:\n"
+                '  poetry add "python-docx>=0.8.11,<1.0.0"'
+            )
+        doc = _DocxDocument(str(path))
+        # paragraphs + tables (basic pass)
+        parts: List[str] = [p.text for p in doc.paragraphs if p.text]
+        # optional: read tables text (simple join)
+        for table in doc.tables:
+            for row in table.rows:
+                parts.append(" | ".join(cell.text for cell in row.cells if cell.text))
+        return "\n".join(parts).strip()
+
+    def process(self, path_or_text: Union[str, Path]) -> List[Document]:
+        """
+        If given a filesystem path, detect .docx and read it.
+        If given a raw string (not a file), treat it as plain text.
+        """
+        # If it's a real file path and endswith .docx, parse; else fallback to text.
+        if isinstance(path_or_text, (str, Path)):
+            p = Path(path_or_text)
+            if p.exists() and p.suffix.lower() == ".docx":
+                full_text = self._read_docx_text(p)
+                source = str(p)
+            else:
+                full_text = str(path_or_text)
+                source = None
+        else:
+            full_text = str(path_or_text)
+            source = None
+
+        if not full_text:
+            return []
+
+        # chunk
+        chunks: List[Document] = []
+        start = 0
+        idx = 0
+        while start < len(full_text):
+            end = min(start + self.chunk_size, len(full_text))
+            chunk_text = full_text[start:end]
+            meta: Dict[str, Any] = {"source": source} if source else {}
+            meta["chunk_index"] = idx
+            chunks.append(Document(content=chunk_text, metadata=meta, source=source))
+            idx += 1
+            if end == len(full_text):
+                break
+            start = max(0, end - self.chunk_overlap)
+
+        return chunks

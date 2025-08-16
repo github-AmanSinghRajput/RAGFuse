@@ -60,6 +60,20 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
             region=region,
         )
 
+    if provider == "weaviate":
+        if not cfg.vector_store.weaviate_url:
+            raise ConfigurationError("Weaviate selected but VECTOR_STORE_WEAVIATE_URL is missing.")
+
+        class_name = cfg.vector_store.weaviate_class or f"RAGFuse_{cfg.vector_store.collection}"
+
+        from ..retrievers.weaviate_store import WeaviateStore
+        return WeaviateStore(
+            url=cfg.vector_store.weaviate_url,
+            api_key=cfg.vector_store.weaviate_api_key,
+            class_name=class_name,
+            metric="cosine",
+        )    
+
     raise ConfigurationError(f"Unsupported vector store provider: {provider}")
 
 
