@@ -84,8 +84,15 @@ poetry run ragfuse-api
 
 Ingest and query:
 ```bash
-curl -X POST "http://127.0.0.1:8000/ingest" -F "files=@docs/sample.txt" -F "collection=demo-v1"
-curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&top_k=3&collection=demo-v1"
+curl -X POST "http://127.0.0.1:8000/ingest" \
+  -F "files=@docs/sample.txt" \
+  -F "collection=demo-v1" \
+  -F "persist_dir=./chroma_db"
+
+curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&top_k=3&collection=demo-v1&persist_dir=./chroma_db"
+
+# metadata filter (URL-encoded JSON)
+curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&filters=%7B%5C"source%5C":%20%5C"docs/sample.txt%5C"%7D"
 ```
 
 ---
@@ -111,6 +118,11 @@ RAGFUSE_VECTOR_STORE_PROVIDER=weaviate poetry run pytest -q
 ```
 
 If you add a provider or API surface, add tests covering the new code paths.
+
+### Manual sanity checks
+- Chroma local dev: Ingest `docs/sample.txt` with `--persist-dir ./chroma_db`, then ask with/without `--filter`.
+- Weaviate hybrid: Set Weaviate URL/key, ingest, then query with `--hybrid`.
+- Pinecone namespace purge: Ingest into named `--collection`, then `ragfuse purge --yes` and re-query.
 
 ---
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from uuid import uuid4
-from typing import Any, Dict, List, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from pinecone import Pinecone, ServerlessSpec
 
@@ -24,9 +24,7 @@ def _sanitize_metadata(meta: Dict[str, Any]) -> Dict[str, Any]:
             clean[k] = v
         elif isinstance(v, list) and all(isinstance(x, str) for x in v):
             clean[k] = v
-        else:
-            # ignore anything else (dicts, lists of non-strings, etc.)
-            continue
+        # ignore anything else
     return clean
 
 
@@ -90,12 +88,16 @@ class PineconeStore(VectorStore):
 
             vectors = []
             for doc, emb in zip(documents, embeddings):
+                if len(emb) != self.dimension:  # helpful guard
+                    raise VectorStoreError(
+                        f"Embedding dim {len(emb)} != index dim {self.dimension} for id={doc.doc_id or '[new]'}"
+                    )
+
                 meta = dict(doc.metadata or {})
-                # include text + source for debugging / traceability
                 meta["text"] = doc.content
                 if doc.source is not None:
                     meta["source"] = doc.source
-                if doc.chunk_index is not None:
+                if getattr(doc, "chunk_index", None) is not None:
                     meta["chunk_index"] = int(doc.chunk_index)
 
                 meta = _sanitize_metadata(meta)
@@ -108,7 +110,6 @@ class PineconeStore(VectorStore):
                     }
                 )
 
-            # Upsert to the configured namespace
             self.index.upsert(vectors=vectors, namespace=self.namespace)
 
         except Exception as e:
@@ -120,13 +121,17 @@ class PineconeStore(VectorStore):
         k: int = 5,
         filters: Optional[Dict[str, Any]] = None,
     ) -> List[Tuple[Document, float]]:
-        res = self.index.query(
-            vector=query_embedding,
-            top_k=int(k),
-            include_metadata=True,
-            namespace=self.namespace,
-            filter=filters,
-        )
+        try:
+            res = self.index.query(
+                vector=query_embedding,
+                top_k=int(k),
+                include_metadata=True,
+                include_values=False,  # explicit, saves payload
+                namespace=self.namespace,
+                filter=filters or None,
+            )
+        except Exception as e:
+            raise VectorStoreError(f"Pinecone query failed: {e}") from e
 
         out: List[Tuple[Document, float]] = []
         for m in res.matches or []:
@@ -144,14 +149,33 @@ class PineconeStore(VectorStore):
     def delete_documents(self, document_ids: List[str]) -> None:
         if not document_ids:
             return
-        self.index.delete(ids=document_ids, namespace=self.namespace)
+        try:
+            self.index.delete(ids=document_ids, namespace=self.namespace)
+        except Exception as e:
+            raise VectorStoreError(f"Pinecone delete failed: {e}") from e
+
+    def purge_namespace(self) -> None:
+        """Dangerous: delete all vectors in the current namespace."""
+        try:
+            self.index.delete(delete_all=True, namespace=self.namespace)
+        except Exception as e:
+            raise VectorStoreError(f"Pinecone purge failed: {e}") from e
 
     def get_collection_stats(self) -> Dict[str, Any]:
-        stats = self.index.describe_index_stats()
-        return {
-            "index_name": self.index_name,
-            "namespace": self.namespace,
-            "dimension": self.dimension,
-            "total_vector_count": stats.get("total_vector_count"),
-            "namespaces": list((stats.get("namespaces") or {}).keys()),
-        }
+        try:
+            stats = self.index.describe_index_stats()
+            return {
+                "index_name": self.index_name,
+                "namespace": self.namespace,
+                "dimension": self.dimension,
+                "total_vector_count": stats.get("total_vector_count"),
+                "namespaces": list((stats.get("namespaces") or {}).keys()),
+            }
+        except Exception:
+            return {
+                "index_name": self.index_name,
+                "namespace": self.namespace,
+                "dimension": self.dimension,
+                "total_vector_count": None,
+                "namespaces": [],
+            }

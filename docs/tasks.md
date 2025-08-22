@@ -94,6 +94,15 @@
   - Write API integration tests using FastAPI test client
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
 
+- [x] 11a. API request-scoped config overrides — COMPLETE ✅
+  - Support `collection` and `persist_dir` overrides on /ingest and /query
+  - Support `filters` JSON param on /query for metadata filtering
+  - README updated with examples
+
+- [x] 11b. CLI metadata filters — COMPLETE ✅
+  - Add `--filter key=value` (repeatable) and `--filter-json` to `ragfuse ask`
+  - Pass filters through pipeline to vector stores
+
 ## Phase 3 – More Providers
 
 **Goal**: Support more vector stores & LLMs (API + local).
@@ -115,6 +124,15 @@
   - Include metadata filtering and hybrid search capabilities (BM25+vector hybrid & metadata filters optional)
   - Write unit tests with mocked Weaviate client
   - _Requirements: 2.3, 2.5, 7.3_
+
+- [x] 13a. Hybrid gating — COMPLETE ✅
+  - Only enable hybrid path for stores that advertise `supports_hybrid` (e.g., Weaviate)
+  - Prevents accidental over-filtering on Chroma/Pinecone
+
+- [x] 13b. Purge hooks across stores — COMPLETE ✅
+  - Chroma: `clear()` wipes collection
+  - Pinecone: `purge_namespace()` deletes namespace
+  - Weaviate: `purge_all()` drops & recreates class
 
 - [ ] 14. Add local Hugging Face LLM support
 
@@ -182,6 +200,14 @@
   - Optimize batch processing for large document collections
   - Add performance monitoring and alerting
   - _Requirements: 4.5, 9.5_
+
+- [ ] 21a. Avoid double-embedding with Chroma
+  - Skip precompute when using Chroma (store-level embedding bound)
+  - Benchmark impact and document behavior
+
+- [ ] 21b. Streaming support (OpenAI provider)
+  - Implement streaming token events and callback interface
+  - Fallback to non-streaming where unavailable
 
 - [ ] 22. Deployment
 

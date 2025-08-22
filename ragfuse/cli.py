@@ -1,14 +1,35 @@
 # ragfuse/cli.py
 from __future__ import annotations
 import os
+import json
 import typer
-from typing import Optional, List
+from typing import Any, Dict, Optional, List
 from pathlib import Path
 
 from .config import RAGConfig
 from .pipeline import RAGPipeline
 
 app = typer.Typer(help="RAGFuse CLI — ingest docs and ask questions over them.")
+
+def _parse_kv_filters(kvs: List[str]) -> Dict[str, Any]:
+    out = {}
+    for pair in kvs or []:
+        if "=" not in pair:
+            continue
+        k, v = pair.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        # try to coerce types
+        if v.lower() in {"true","false"}:
+            v = (v.lower() == "true")
+        else:
+            try:
+                if "." in v: v = float(v)
+                else: v = int(v)
+            except ValueError:
+                pass
+        out[k] = v
+    return out
 
 def build_config(
     yaml_path: Optional[Path],
@@ -51,13 +72,21 @@ def ask(
     collection: Optional[str] = typer.Option(None, "--collection", "-n", help="Vector-store collection name."),
     persist_dir: Optional[str] = typer.Option(None, "--persist-dir", "-p", help="Chroma persist directory."),
     hybrid: bool = typer.Option(False, "--hybrid/--no-hybrid", help="Use hybrid search when supported (e.g., Weaviate)."),
+    filter_kv: List[str] = typer.Option(None, "--filter", help="Metadata filter: key=value (repeatable)"),
+    filter_json: Optional[str] = typer.Option(None, "--filter-json", help='Metadata filter as JSON, e.g. \'{"source":"docs/sample.txt"}\''),
 ):
     """
     Ask a question against the knowledge base.
     """
     cfg = build_config(config, collection, persist_dir)
     pipe = RAGPipeline(cfg)
-    resp = pipe.ask(question, k=k, hybrid=hybrid)
+    filters = {}
+    if filter_kv:
+        filters.update(_parse_kv_filters(filter_kv))
+    if filter_json:
+        filters.update(json.loads(filter_json))
+
+    resp = pipe.ask(question, k=k, hybrid=hybrid, filters=filters or None)
     typer.echo("\nAnswer:\n" + resp.answer + "\n")
     typer.echo("Sources:")
     for i, s in enumerate(resp.sources, 1):

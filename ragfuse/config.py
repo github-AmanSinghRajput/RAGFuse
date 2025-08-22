@@ -46,7 +46,7 @@ class VectorStoreConfig(BaseModel):
     provider: VectorStoreName = "chroma"
     # Generic options used across providers
     collection: str = "default"
-    persist_directory: Optional[str] = ".ragfuse/chroma"  # for Chroma
+    persist_directory: Optional[str] = "./chroma_db"  # for Chroma (aligned with README)
     # Pinecone
     pinecone_api_key: Optional[str] = None
     pinecone_environment: Optional[str] = None

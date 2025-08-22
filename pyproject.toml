@@ -25,7 +25,8 @@ dependencies = [
     "pinecone-client (>=3.2,<4.0)",
     "weaviate-client (>=3.26,<4.0)",
     "python-docx (>=0.8.11,<1.0.0)",
-    "reportlab (>=4,<5)"
+    "reportlab (>=4,<5)",
+    "langchain-core (>=0.3.74,<0.4.0)"
 ]
 
 [build-system]
@@ -36,6 +37,7 @@ build-backend = "poetry.core.masonry.api"
 ragfuse = "ragfuse.cli:main"
 ragfuse-api = "ragfuse.api.server:run"
 
+# --- Optional API extras (FastAPI server) ---
 [tool.poetry.group.api]
 optional = true
 
@@ -43,3 +45,19 @@ optional = true
 fastapi = ">=0.116.1,<0.117.0"
 uvicorn = { version = ">=0.35.0,<0.36.0", extras = ["standard"] }
 python-multipart = ">=0.0.20,<0.0.21"
+
+# --- Test/dev tooling ---
+[tool.poetry.group.test]
+optional = true
+
+[tool.poetry.group.test.dependencies]
+pytest = ">=7.4,<9.0"
+pytest-asyncio = ">=0.23,<0.25"
+anyio = ">=4.4,<5.0"
+httpx = ">=0.27,<0.28"
+respx = ">=0.21,<0.22"
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+python_files = ["test_*.py"]

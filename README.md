@@ -93,26 +93,70 @@ poetry run ragfuse-api
 - `POST /ingest`  
   - Form fields:  
     - `files`: one or more `.txt` / `.pdf` uploads  
-    - `collection` (optional): collection/bucket name
+    - `collection` (optional): collection/bucket name  
+    - `persist_dir` (optional): Chroma persist directory (for local dev)
 - `GET /query`  
   - Query params:  
     - `question`: your question (string, required)  
     - `top_k`: number of chunks to retrieve (int, default 3)  
     - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
-    - `collection` (optional)
+    - `collection` (optional)  
+    - `persist_dir` (optional): Chroma persist directory (for local dev)  
+    - `filters` (optional): JSON metadata filter, URL-encoded (e.g., `{\"source\": \"docs/sample.txt\"}`)
+
+- `POST /delete`  
+  - Query params: `collection` (optional), `persist_dir` (optional)  
+  - Body (JSON): `{ "ids": ["id1", "id2", ...] }`
+
+- `POST /purge`  
+  - Query params: `collection` (optional), `persist_dir` (optional)  
+  - Body (JSON): `{ "confirm": true }`
 
 **Examples**
 
 ```bash
 # Ingest
-curl -X POST "http://127.0.0.1:8000/ingest"   -F "files=@docs/sample.txt"   -F "collection=demo-v1"
+curl -X POST "http://127.0.0.1:8000/ingest" \
+  -F "files=@docs/sample.txt" \
+  -F "collection=demo-v1" \
+  -F "persist_dir=./chroma_db"
 
 # Query
-curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&top_k=3&collection=demo-v1"
+curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&top_k=3&collection=demo-v1&persist_dir=./chroma_db"
 
 # Query with hybrid search
 curl "http://127.0.0.1:8000/query?question=What%20is%20RAG&top_k=3&hybrid=true"
+
+# Query with metadata filter
+curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&filters=%7B%5C"source%5C":%20%5C"docs/sample.txt%5C"%7D"
 ```
+
+---
+
+## Testing
+
+Run the unit tests (no network required):
+
+```bash
+poetry run pytest -v
+```
+
+Notes:
+- Tests stub the OpenAI client and Chroma backend; they are fast and offline-friendly.
+- Verify your environment: `poetry run python scripts/verify_requirements.py`.
+
+---
+
+## Developers
+
+For local development, see CONTRIBUTING.md for full details.
+
+- Setup: `poetry install` (and `poetry install --with api` for REST server)
+- Environment: copy `env.example` to `.env` and set keys
+- CLI: `poetry run ragfuse --help`
+- API: `poetry run ragfuse-api` then visit `http://localhost:8000/docs`
+- Tests: `poetry run pytest -v`
+- Sanity: `poetry run python scripts/verify_requirements.py`
 
 ---
 
@@ -140,6 +184,7 @@ RAGFuse reads from **environment variables** (and later YAML). Common vars:
 | `TOKENIZERS_PARALLELISM` | set `false` to silence HF tokenizers warning |
 
 **YAML (optional, coming soon):**
+
 ```yaml
 embeddings:
   provider: huggingface
@@ -156,12 +201,12 @@ llm:
   temperature: 0.1
   max_tokens: 1000
 ```
+
 ---
 
 ## Project Structure
 
-```
-ragfuse/
+```ragfuse/
   api/
     server.py                # FastAPI app
   embeddings/
@@ -188,11 +233,30 @@ docs/
 
 ---
 
+### Metadata filters
+
+You can restrict retrieval by metadata (e.g., source filename, chunk index).
+
+**CLI**
+
+```bash
+# key=value (repeatable)
+poetry run ragfuse ask "What is RAG?" --filter source=docs/sample.txt --filter chunk_index=0
+
+# JSON
+poetry run ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"}'
+```
+
+
+---
+
 ## Roadmap
 
 - LLMs (APIs): Anthropic, Gemini, Mistral, Groq, Cohere
 - Local LLMs: HF Transformers, Ollama / vLLM
 - Dedupe on ingest, metadata filters, chain templates
+- Streaming responses: Add streaming support in OpenAI provider (with callbacks)
+- Chroma optimization: Avoid double-embedding by delegating embedding fully to store
 
 ---
 

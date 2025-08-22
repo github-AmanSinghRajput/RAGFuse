@@ -2,6 +2,7 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
 import os
+from uuid import uuid4  # <-- add this
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document as LCDocument
@@ -40,10 +41,14 @@ class ChromaStore(VectorStore):
         )
 
     def add_documents(self, documents: List[Document], embeddings: List[List[float]]) -> None:
-        # Chroma (LangChain) will recompute embeddings from text using the bound embedding fn.
-        # We ignore `embeddings` here to keep API parity across stores.
+        # Chroma recomputes embeddings via the bound embedding fn; we ignore the passed-in vectors.
         try:
-            self.db.add_documents([_to_lc(d) for d in documents])
+            lc_docs = [_to_lc(d) for d in documents]
+            ids = [d.doc_id or str(uuid4()) for d in documents]  # <-- ensure stable IDs
+            self.db.add_documents(lc_docs, ids=ids)
+            # optional but nice to have:
+            if hasattr(self.db, "persist"):
+                self.db.persist()
         except Exception as e:
             raise VectorStoreError(f"Chroma add_documents failed: {e}") from e
 
@@ -54,28 +59,47 @@ class ChromaStore(VectorStore):
         filters: Optional[Dict[str, Any]] = None,
     ) -> List[Tuple[Document, float]]:
         try:
-            # Prefer vector-based search to match our interface:
             results = self.db.similarity_search_by_vector(
-                embedding=query_embedding, k=k, filter=filters
+                embedding=query_embedding,
+                k=k,
+                filter=filters,  # maps to Chroma's `where`
             )
-            # Some backends return (doc, score). Chroma returns docs only; we map score=0.0.
             return [_from_lc(r, None) for r in results]
         except Exception as e:
             raise VectorStoreError(f"Chroma similarity_search failed: {e}") from e
 
     def delete_documents(self, document_ids: List[str]) -> None:
         try:
-            # LangChain’s Chroma exposes delete by where/filter or ids; simplest is:
             self.db.delete(ids=document_ids)
+            if hasattr(self.db, "persist"):
+                self.db.persist()
         except Exception as e:
             raise VectorStoreError(f"Chroma delete_documents failed: {e}") from e
 
+    def clear(self) -> None:
+        """Optional hook used by pipeline.purge_vector_store()."""
+        try:
+            # wipe everything in this collection
+            # (Chroma via LangChain supports delete(where={}) to clear)
+            self.db.delete(where={})
+            if hasattr(self.db, "persist"):
+                self.db.persist()
+        except Exception as e:
+            raise VectorStoreError(f"Chroma clear failed: {e}") from e
+
     def get_collection_stats(self) -> Dict[str, Any]:
         try:
+            count = None
+            if hasattr(self.db, "_collection"):
+                count = self.db._collection.count()
             return {
                 "collection": self.collection_name,
                 "persist_directory": self.persist_directory,
-                "count": self.db._collection.count() if hasattr(self.db, "_collection") else None,
+                "count": count,
             }
         except Exception:
-            return {"collection": self.collection_name, "persist_directory": self.persist_directory}
+            return {
+                "collection": self.collection_name,
+                "persist_directory": self.persist_directory,
+                "count": None,
+            }

@@ -250,10 +250,14 @@ class WeaviateStore(VectorStore):
 
     # Optional method, used by CLI/API "purge"
     def purge_all(self) -> None:
-        """Dangerous: drop and recreate the class."""
+        """Dangerous: drop and recreate the class so collection remains usable."""
         try:
             self.client.schema.delete_class(self.class_name)
         except WeaviateBaseError:
+            # ignore if class does not exist
+            pass
+        # Recreate the class to keep store operational after purge
+        self._ensure_class()
             # ignore if missing
             pass
         finally:

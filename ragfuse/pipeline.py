@@ -98,12 +98,19 @@ class RAGPipeline:
 
     # ------------- Querying -------------
 
-    def get_similar_documents(self, query: str, k: Optional[int] = None, *, hybrid: bool = False) -> List[Document]:
+    def get_similar_documents(self, query: str, k: Optional[int] = None, *, hybrid: bool = False, filters: Optional[Dict[str, Any]] = None,) -> List[Document]:
         k = k or self.config.processing.max_documents_per_query
         q_emb = self.embedding_provider.embed_query(query)
-        # Only send filters when hybrid is requested (Weaviate will use BM25+vector)
-        filters = {"query_text": query} if hybrid else None
-        results = self.vector_store.similarity_search(query_embedding=q_emb, k=int(k), filters=filters)
+        # Hybrid: only attach raw query for stores that explicitly support it (e.g., Weaviate)
+        eff_filters = dict(filters or {})
+        if hybrid and getattr(self.vector_store, "supports_hybrid", False):
+            eff_filters["query_text"] = query
+        elif hybrid:
+            # Store does not support hybrid; ignore the flag to avoid over-filtering
+            pass
+        results = self.vector_store.similarity_search(
+            query_embedding=q_emb, k=int(k), filters=eff_filters if eff_filters else None
+        )
         return [doc for (doc, _) in results]
 
     def ask(
@@ -116,11 +123,12 @@ class RAGPipeline:
         max_tokens: Optional[int] = None,
         streaming: bool = False,
         extra_llm_params: Optional[Dict[str, Any]] = None,
-        hybrid: bool = False,   # <--- NEW
+        hybrid: bool = False,
+        filters: Optional[Dict[str, Any]] = None,  
     ) -> RAGResponse:
         t0 = time.time()
         k = k or self.config.processing.max_documents_per_query
-        retrieved = self.get_similar_documents(question, k=k, hybrid=hybrid)
+        retrieved = self.get_similar_documents(question, k=k, hybrid=hybrid, filters=filters)
         llm_resp = self.llm.generate_response(
             question,
             retrieved,
@@ -156,4 +164,3 @@ class RAGPipeline:
             return
         raise RuntimeError("Purge is not implemented for this vector store.")
     
-

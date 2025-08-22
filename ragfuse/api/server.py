@@ -1,8 +1,9 @@
 from fastapi import FastAPI, UploadFile, Form, Query, File
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 import uvicorn
+import json
 
 from ..config import RAGConfig
 import os
@@ -28,9 +29,19 @@ class PurgeRequest(BaseModel):
 @app.post("/ingest", summary="Ingest documents into the knowledge base")
 async def ingest_files(
     files: List[UploadFile] = File(..., description="One or more .txt or .pdf files"),
-    collection: Optional[str] = Form(None, description="(Reserved) Optional collection name."),
+    collection: Optional[str] = Form(None, description="Optional collection/namespace name."),
+    persist_dir: Optional[str] = Form(None, description="Optional Chroma persist directory (for local dev)."),
 ):
-    cfg = _load_config()
+    # Apply collection/persist_dir overrides if provided
+    if collection or persist_dir:
+        over: Dict[str, Any] = {"vector_store": {}}
+        if collection:
+            over["vector_store"]["collection"] = collection
+        if persist_dir:
+            over["vector_store"]["persist_directory"] = persist_dir
+        cfg = RAGConfig.from_sources(dict_config=over)
+    else:
+        cfg = _load_config()
     pipe = RAGPipeline(cfg)
 
     paths: List[str] = []
@@ -60,14 +71,25 @@ async def ingest_files(
 async def query_docs(
     question: str = Query(..., description="Your question in plain English."),
     top_k: int = Query(3, description="Number of top matching chunks to retrieve."),
-    collection: Optional[str] = Query(None, description="Optional collection name."),
+    collection: Optional[str] = Query(None, description="Optional collection/namespace name."),
+    persist_dir: Optional[str] = Query(None, description="Optional Chroma persist directory (for local dev)."),
     hybrid: bool = Query(
         False, description="Use hybrid search when supported (e.g., Weaviate)."
     ),
+    filters: Optional[str] = Query(None, description='JSON metadata filter, e.g. {"source": "docs/sample.txt"}'),
 ):
-    cfg = _load_config()
+    if collection or persist_dir:
+        over: Dict[str, Any] = {"vector_store": {}}
+        if collection:
+            over["vector_store"]["collection"] = collection
+        if persist_dir:
+            over["vector_store"]["persist_directory"] = persist_dir
+        cfg = RAGConfig.from_sources(dict_config=over)
+    else:
+        cfg = _load_config()
     pipe = RAGPipeline(cfg)
-    resp = pipe.ask(question, k=top_k, hybrid=hybrid)
+    filt: Optional[Dict[str, Any]] = json.loads(filters) if filters else None
+    resp = pipe.ask(question, k=top_k, hybrid=hybrid, filters=filt)
     return {
         "answer": resp.answer,
         "sources": [s.metadata.get("source") for s in resp.sources],
@@ -75,18 +97,42 @@ async def query_docs(
 
 
 @app.post("/delete")
-async def delete_items(req: DeleteRequest):
-    cfg = _load_config()
+async def delete_items(
+    req: DeleteRequest,
+    collection: Optional[str] = Query(None, description="Optional collection/namespace name."),
+    persist_dir: Optional[str] = Query(None, description="Optional Chroma persist directory."),
+):
+    if collection or persist_dir:
+        over: Dict[str, Any] = {"vector_store": {}}
+        if collection:
+            over["vector_store"]["collection"] = collection
+        if persist_dir:
+            over["vector_store"]["persist_directory"] = persist_dir
+        cfg = RAGConfig.from_sources(dict_config=over)
+    else:
+        cfg = _load_config()
     pipe = RAGPipeline(cfg)
     pipe.delete_by_ids(req.ids)
     return {"deleted": len(req.ids)}
 
 
 @app.post("/purge")
-async def purge(req: PurgeRequest):
+async def purge(
+    req: PurgeRequest,
+    collection: Optional[str] = Query(None, description="Optional collection/namespace name."),
+    persist_dir: Optional[str] = Query(None, description="Optional Chroma persist directory."),
+):
     if not req.confirm:
         return JSONResponse({"error": "Set confirm=true to purge"}, status_code=400)
-    cfg = _load_config()
+    if collection or persist_dir:
+        over: Dict[str, Any] = {"vector_store": {}}
+        if collection:
+            over["vector_store"]["collection"] = collection
+        if persist_dir:
+            over["vector_store"]["persist_directory"] = persist_dir
+        cfg = RAGConfig.from_sources(dict_config=over)
+    else:
+        cfg = _load_config()
     pipe = RAGPipeline(cfg)
     pipe.purge_vector_store()
     return {"purged": True}
