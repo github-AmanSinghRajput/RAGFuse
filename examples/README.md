@@ -1,14 +1,21 @@
 # Examples
 
-This directory contains example usage of RAGFuse components.
+This folder contains small examples for local and LAN setups.
 
-## Getting Started
+## Files
+- pipeline_demo.py — ingest/query using the pipeline
+- ask_ollama.py — call Ollama directly via OllamaLLM
+- lan-ollama.http — HTTP calls to a remote Ollama host (LAN)
+- lan-lmstudio.http — HTTP calls to a remote LM Studio host (LAN)
 
-Browse the examples to understand how to use different parts of the framework:
+## Quickstart
+```
+# LM Studio (OpenAI-compatible)
+source ./env.lmstudio.sh
+poetry run ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./chroma_db
+poetry run ragfuse ask "What is RAG?" --collection demo-v1 --persist-dir ./chroma_db
 
-- Basic embedding usage
-- Document retrieval examples
-- Chain configuration samples
-- API integration examples
-
-Each example includes detailed comments and explanations.
+# Ollama (native)
+source ./env.ollama.sh
+poetry run python examples/ask_ollama.py
+```

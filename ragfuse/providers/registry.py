@@ -1,10 +1,10 @@
 from __future__ import annotations
-
 from typing import Any, Dict, Type
-
+import os
 from ..interfaces import EmbeddingProvider, VectorStore, LLMProvider
 from ..models import ConfigurationError
 from ..config import RAGConfig
+from ..llms.ollama_llm import OllamaLLM
 
 # Embeddings
 from ..embeddings.huggingface import HuggingFaceEmbeddingProvider
@@ -87,6 +87,14 @@ def create_llm_provider(cfg: RAGConfig) -> LLMProvider:
             temperature=cfg.llm.temperature,
             max_tokens=cfg.llm.max_tokens,
             base_url=cfg.llm.api_base_url,
+        )
+    if provider == "ollama":
+        return OllamaLLM(
+            # Prefer dedicated OLLAMA_BASE_URL; fall back to cfg.llm.api_base_url; else localhost
+            base_url=os.getenv("OLLAMA_BASE_URL") or cfg.llm.api_base_url or "http://localhost:11434",
+            model=cfg.llm.model,
+            temperature=cfg.llm.temperature,
+            max_tokens=cfg.llm.max_tokens,
         )
     # (Future) elif provider == "anthropic": return AnthropicLLM(...)
     # (Future) elif provider == "gemini": return GeminiLLM(...)

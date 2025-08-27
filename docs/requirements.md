@@ -41,7 +41,7 @@ The core value proposition is reducing the complexity and development time requi
 
 1. WHEN a user asks a question THEN the system SHALL retrieve relevant document chunks using semantic similarity
 2. WHEN generating answers THEN the system SHALL use LangChain's RetrievalQA chain with retrieved context
-3. WHEN generating answers THEN the system SHALL support both OpenAI and local Hugging Face LLMs
+3. WHEN generating answers THEN the system SHALL support OpenAI and local LLMs via LM Studio (OpenAI-compatible) or Ollama (native)
 4. WHEN providing answers THEN the system SHALL include source document references and confidence scores
 5. WHEN no relevant documents are found THEN the system SHALL indicate insufficient context rather than hallucinating
 6. IF the LLM service is unavailable THEN the system SHALL provide graceful error handling with retry mechanisms
