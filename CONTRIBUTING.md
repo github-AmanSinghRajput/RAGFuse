@@ -105,6 +105,13 @@ We use `pytest`. (Full test suite coming in Phase 5.)
 poetry run pytest -q
 ```
 
+### Provider tests (no real network)
+
+- CI should not call external services. Use stubs/mocks for LLMs and vector stores.
+- See `tests/test_openai_llm.py` for the unit-test stub pattern against `LLMProvider`.
+- When adding a new LLM provider, ensure it implements `LLMProvider.generate_response(...)` and add a minimal test mirroring the OpenAI test (no HTTP calls).
+- For stores, prefer lightweight fakes over live backends; end-to-end coverage with real services can live in separate, manual scripts.
+
 ### Local Test Matrix
 
 By default, tests use **Chroma** (no external dependencies). To test **Pinecone** or **Weaviate**:
@@ -141,6 +148,7 @@ Use concise, conventional messages. Examples:
 - [ ] The code compiles and `poetry run pytest` passes
 - [ ] New code has type hints and docstrings
 - [ ] README and examples updated if behavior changed
+- [ ] Provider docs updated if adding a new LLM/vector store (see `docs/providers/*`)
 - [ ] No secrets committed (check `.env`, API keys, etc.)
 
 ---
@@ -156,6 +164,15 @@ Use concise, conventional messages. Examples:
 ## Roadmap
 
 - LLMs (APIs): Anthropic, Gemini, Mistral, Groq, Cohere
-- Local LLMs: HF Transformers, Ollama / vLLM
+- Local LLMs: HF Transformers (local), Ollama / vLLM
 - Chain templates and multi-step workflows
 - Dedupe-on-ingest, metadata filters
+
+---
+
+## Adding a new LLM provider
+
+1) Implement `ragfuse.interfaces.LLMProvider` (see `ragfuse/llms/ollama_llm.py` for a minimal HTTP client provider).
+2) Wire it in `ragfuse/providers/registry.py` using a provider key (e.g., `RAGFUSE_LLM_PROVIDER=yourprovider`).
+3) Add environment docs under `docs/providers/llm-<name>.md` and link from `docs/local-llms.md` if LAN-friendly.
+4) Add a unit test similar to `tests/test_openai_llm.py` that exercises `generate()` / `generate_response()` with mocks.

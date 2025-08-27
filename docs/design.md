@@ -64,7 +64,6 @@ graph LR
     A --> E[LLMProvider]
     
     B --> B1[HuggingFaceEmbeddings]
-    B --> B2[OpenAIEmbeddings]
     
     C --> C1[ChromaStore]
     C --> C2[PineconeStore]
@@ -72,12 +71,14 @@ graph LR
     
     D --> D1[PDFProcessor]
     D --> D2[TextProcessor]
-    D --> D3[MarkdownProcessor]
+    D --> D3[DocxProcessor]
     
-    E --> E1[OpenAILLM]
-    E --> E2[HuggingFaceLLM]
-    E --> E3[AnthropicLLM]
+    E --> E1[OpenAI (incl. LM Studio)]
+    E --> E2[Ollama (native)]
+    E -. coming .-> E3[HF Local]
 ```
+
+Note: LM Studio runs an OpenAI-compatible server; in RAGFuse it is used via the `OpenAI` LLM provider with `RAGFUSE_LLM_API_BASE_URL` (OpenAI-compatible). Ollama is a native provider implemented in `ragfuse/llms/ollama_llm.py` and selectable via `RAGFUSE_LLM_PROVIDER=ollama`.
 
 ## Components and Interfaces
 

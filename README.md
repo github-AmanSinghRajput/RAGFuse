@@ -12,6 +12,8 @@ Swap embeddings, vector stores, and LLMs via config — run locally or with API 
 - 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
 - ⚙️ **Config-first**: Environment variables or YAML drive providers and options.
 - 🚀 **Local or cloud**: Use local HF models (soon) or API LLMs (OpenAI today).
+- 🏠 **Local LLMs**: LM Studio (OpenAI-compatible) and Ollama (native API).
+- 🌐 **Use over LAN**: Run model on one machine, query from another.
 
 ---
 
@@ -56,6 +58,53 @@ poetry run ragfuse ask "What is RAG?" --collection demo-v1 --persist-dir ./chrom
 # Use hybrid search (BM25 + vector) with Weaviate
 poetry run ragfuse ask "What is RAG?" --hybrid
 ```
+
+---
+
+## Local LLMs (LAN)
+
+Run your LLM locally and access it from another machine over LAN. Two options:
+
+### LM Studio (OpenAI-compatible)
+
+```
+# on Windows host (LM Studio):
+# Start server, load model (e.g., qwen2.5-7b-instruct), note host IP: 192.168.1.7:1234
+
+# on Mac (client):
+source ./env.lmstudio.sh
+poetry run ragfuse ingest docs/sample.txt --collection demo --persist-dir ./chroma_db
+poetry run ragfuse ask "What is RAG?" --collection demo --persist-dir ./chroma_db
+```
+
+`env.lmstudio.sh` sets:
+- `RAGFUSE_LLM_PROVIDER=openai`
+- `RAGFUSE_LLM_MODEL=qwen2.5-7b-instruct`
+- `OPENAI_API_KEY=lm-studio`
+- `RAGFUSE_LLM_API_BASE_URL=http://<WIN-IP>:1234/v1`
+# (Optional for other tooling):
+# OPENAI_BASE_URL=http://<WIN-IP>:1234/v1
+
+### Ollama (native API)
+
+```
+# on Windows host:
+setx OLLAMA_HOST "0.0.0.0:11434"
+ollama serve
+# pull a model:
+ollama pull qwen2.5:7b-instruct
+
+# on Mac (client):
+source ./env.ollama.sh
+poetry run ragfuse ask "What is RAGFuse?" --collection demo --persist-dir ./chroma_db
+```
+
+`env.ollama.sh` sets:
+- `RAGFUSE_LLM_PROVIDER=ollama`
+- `RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct`
+- `OLLAMA_BASE_URL=http://<WIN-IP>:11434`
+
+See also: `docs/local-llms.md`, provider docs under `docs/providers`, and `docs/networking.md`.
 
 ---
 
@@ -133,6 +182,25 @@ curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&filters=%7B%5C"sou
 
 ---
 
+### More Examples
+
+- `examples/ask_ollama.py` — minimal Ollama client example.
+- `examples/lan-lmstudio.http` — OpenAI-style HTTP request for LM Studio.
+- `examples/lan-ollama.http` — Ollama chat HTTP request.
+
+
+## Troubleshooting (LAN)
+
+- Windows IP: run `ipconfig` on the host, use the IPv4 address (e.g., `192.168.1.7`).
+- Firewall: allow inbound TCP on port `1234` (LM Studio) or `11434` (Ollama).
+- IP changes: laptops often change from `.6` to `.7`; update your `OPENAI_BASE_URL`/`OLLAMA_BASE_URL`.
+- Verify endpoints from client:
+  - LM Studio: `curl http://<WIN-IP>:1234/v1/models`
+  - Ollama: `curl http://<WIN-IP>:11434/api/tags`
+- Env helpers: `source ./env.lmstudio.sh` or `source ./env.ollama.sh` to switch quickly.
+
+---
+
 ## Testing
 
 Run the unit tests (no network required):
@@ -169,6 +237,7 @@ RAGFuse reads from **environment variables** (and later YAML). Common vars:
 | `OPENAI_API_KEY` | API key for OpenAI (when `llm.provider=openai`) |
 | `RAGFUSE_LLM_PROVIDER` | e.g., `openai` |
 | `RAGFUSE_LLM_MODEL` | e.g., `gpt-4o` |
+| `RAGFUSE_LLM_API_BASE_URL` | Base URL for OpenAI-compatible servers (LM Studio/vLLM) |
 | `RAGFUSE_VECTOR_STORE_PROVIDER` | `chroma` \| `pinecone` \| `weaviate` |
 | `RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY` | Chroma persistence folder (e.g., `./chroma_db`) |
 | `RAGFUSE_EMBEDDINGS_MODEL` | HF sentence-transformer model (default `all-MiniLM-L6-v2`) |
@@ -212,7 +281,8 @@ llm:
   embeddings/
     huggingface.py           # Embedding provider
   llms/
-    openai_llm.py            # OpenAI provider
+    openai_llm.py            # OpenAI provider (incl. LM Studio via base URL)
+    ollama_llm.py            # Ollama native provider
   providers/
     registry.py              # Creates providers from config
   retrievers/
@@ -227,8 +297,16 @@ llm:
   pipeline.py                # RAGPipeline
 examples/
   pipeline_demo.py
+  ask_ollama.py
+  lan-lmstudio.http
+  lan-ollama.http
 docs/
   sample.txt
+  providers/
+    llm-lmstudio.md
+    llm-ollama.md
+  local-llms.md
+  networking.md
 ```
 
 ---

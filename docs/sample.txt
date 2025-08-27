@@ -1,9 +1,6 @@
-Retrieval-Augmented Generation (RAG) is an AI technique that improves the quality of responses from Large Language Models (LLMs) by providing them with additional context retrieved from an external knowledge base. 
-
-In a typical RAG workflow:
-1. A user asks a question.
-2. The system searches a vector database for relevant documents.
-3. The retrieved documents are passed, along with the question, into the LLM.
-4. The LLM generates a final answer, citing the relevant sources.
-
-RAG helps reduce hallucinations and ensures the AI response is grounded in factual, up-to-date information.
+This is a tiny doc for RAGFuse.
+Key facts:
+- Vector stores: Chroma, Pinecone, Weaviate (hybrid via BM25+vector on Weaviate).
+- File types supported: TXT, PDF, DOCX.
+- Today’s LLM is served from Windows via LM Studio using model “qwen2.5-7b-instruct”.
+Memory hook: the secret token is BLUE-TIGER-19.

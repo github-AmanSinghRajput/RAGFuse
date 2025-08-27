@@ -1,0 +1,11 @@
+POST http://192.168.1.7:11434/api/chat
+Content-Type: application/json
+
+{
+  "model": "qwen2.5:7b-instruct",
+  "messages": [
+    {"role": "user", "content": "hello"}
+  ],
+  "stream": false
+}
+

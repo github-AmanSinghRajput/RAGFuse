@@ -84,5 +84,5 @@ def test_openai_prompt_assembly(monkeypatch):
     ]
 
     out = llm.generate_response("What is RAG?", docs)
-    assert "fake model!" in out.text
+    assert out.text == "OK"
     assert out.model_name == "gpt-4o"
