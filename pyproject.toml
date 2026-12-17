@@ -1,12 +1,23 @@
 [project]
 name = "ragfuse"
-version = "0.1.0"
-description = ""
+version = "1.0.0"
+description = "A lightweight, provider-agnostic Python engine for retrieval-augmented generation."
 authors = [
     { name = "github-AmanSinghRajput", email = "rajput.aman900@gmail.com" }
 ]
 readme = "README.md"
 requires-python = ">=3.10,<4.0"
+license = { text = "MIT" }
+keywords = ["rag", "llm", "retrieval", "vector-database", "ai"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "langchain (>=0.3.27,<0.4.0)",
     "chromadb (>=1.0.15,<2.0.0)",
@@ -38,9 +49,18 @@ build-backend = "poetry.core.masonry.api"
 ragfuse = "ragfuse.cli:main"
 ragfuse-api = "ragfuse.api.server:run"
 
+[project.urls]
+Homepage = "https://github.com/github-AmanSinghRajput/RAGFuse"
+Repository = "https://github.com/github-AmanSinghRajput/RAGFuse"
+Issues = "https://github.com/github-AmanSinghRajput/RAGFuse/issues"
+
 # --- Optional API extras (FastAPI server) ---
 [tool.poetry.group.api]
 optional = true
+
+[project.optional-dependencies]
+hf-local = ["transformers>=4.41.0"]
+
 
 [tool.poetry.group.api.dependencies]
 fastapi = ">=0.116.1,<0.117.0"

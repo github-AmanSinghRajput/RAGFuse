@@ -94,6 +94,16 @@ class APIConfig(BaseModel):
     host: str = "0.0.0.0"
     port: int = 8000
     debug: bool = False
+    auth_enabled: bool = False
+    auth_token: Optional[str] = None
+    rate_limit_enabled: bool = False
+    rate_limit_requests: int = 60
+    rate_limit_window_seconds: int = 60
+    max_upload_size_mb: int = 10
+    max_upload_files: int = 10
+    allowed_upload_extensions: list[str] = Field(
+        default_factory=lambda: [".txt", ".pdf", ".docx"]
+    )
 
 
 class RAGConfig(BaseModel):
@@ -114,6 +124,19 @@ class RAGConfig(BaseModel):
                 "OpenAI selected but no API key provided. "
                 "Set `llm.api_key_openai` or environment variable `OPENAI_API_KEY`."
             )
+        if self.api.auth_enabled and not self.api.auth_token:
+            raise ConfigurationError(
+                "API authentication is enabled but no auth token is configured. "
+                "Set `api.auth_token` or environment variable `RAGFUSE_API_AUTH_TOKEN`."
+            )
+        if self.api.rate_limit_requests < 1:
+            raise ConfigurationError("API rate_limit_requests must be >= 1.")
+        if self.api.rate_limit_window_seconds < 1:
+            raise ConfigurationError("API rate_limit_window_seconds must be >= 1.")
+        if self.api.max_upload_size_mb < 1:
+            raise ConfigurationError("API max_upload_size_mb must be >= 1.")
+        if self.api.max_upload_files < 1:
+            raise ConfigurationError("API max_upload_files must be >= 1.")
         return self
 
     @staticmethod
@@ -143,22 +166,22 @@ class RAGConfig(BaseModel):
     ) -> "RAGConfig":
         """
         Build a config from multiple sources with precedence:
-        dict_config  <  yaml_path  <  environment variables.
+        environment variables  <  yaml_path  <  dict_config.
         """
         merged: Dict[str, Any] = {}
 
-        # 1) dict
-        if dict_config:
-            merged = cls._merge(merged, dict_config)
+        # 1) env
+        env_cfg = env_to_config(prefix=env_prefix)
+        merged = cls._merge(merged, env_cfg)
 
         # 2) yaml
         if yaml_path:
             y = cls._from_yaml(yaml_path)
             merged = cls._merge(merged, y)
 
-        # 3) env
-        env_cfg = env_to_config(prefix=env_prefix)
-        merged = cls._merge(merged, env_cfg)
+        # 3) dict overrides
+        if dict_config:
+            merged = cls._merge(merged, dict_config)
 
         return cls(**merged)
 
@@ -285,6 +308,24 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
         api["port"] = int(v)
     if v := get("API_DEBUG"):
         api["debug"] = v.lower() in {"1", "true", "yes"}
+    if v := get("API_AUTH_ENABLED"):
+        api["auth_enabled"] = v.lower() in {"1", "true", "yes"}
+    if v := get("API_AUTH_TOKEN"):
+        api["auth_token"] = v
+    if v := get("API_RATE_LIMIT_ENABLED"):
+        api["rate_limit_enabled"] = v.lower() in {"1", "true", "yes"}
+    if v := get("API_RATE_LIMIT_REQUESTS"):
+        api["rate_limit_requests"] = int(v)
+    if v := get("API_RATE_LIMIT_WINDOW_SECONDS"):
+        api["rate_limit_window_seconds"] = int(v)
+    if v := get("API_MAX_UPLOAD_SIZE_MB"):
+        api["max_upload_size_mb"] = int(v)
+    if v := get("API_MAX_UPLOAD_FILES"):
+        api["max_upload_files"] = int(v)
+    if v := get("API_ALLOWED_UPLOAD_EXTENSIONS"):
+        api["allowed_upload_extensions"] = [
+            item.strip().lower() for item in v.split(",") if item.strip()
+        ]
     if api:
         cfg["api"] = api
 

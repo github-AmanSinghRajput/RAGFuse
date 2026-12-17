@@ -49,6 +49,25 @@ def build_config(
         yaml_path=str(yaml_path) if yaml_path else None,
     )
 
+
+def build_server_config(
+    yaml_path: Optional[Path],
+    host: Optional[str],
+    port: Optional[int],
+):
+    dict_overrides = {}
+    if host or port:
+        dict_overrides["api"] = {}
+        if host:
+            dict_overrides["api"]["host"] = host
+        if port is not None:
+            dict_overrides["api"]["port"] = port
+
+    return RAGConfig.from_sources(
+        dict_config=dict_overrides if dict_overrides else None,
+        yaml_path=str(yaml_path) if yaml_path else None,
+    )
+
 @app.command()
 def ingest(
     paths: List[str] = typer.Argument(..., help="One or more file paths (txt/pdf) or raw strings."),
@@ -127,6 +146,29 @@ def purge(
     pipe = RAGPipeline(cfg)
     pipe.purge_vector_store()
     typer.echo({"purged": True})
+
+
+@app.command()
+def serve(
+    config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
+    host: Optional[str] = typer.Option(None, "--host", help="Override API host."),
+    port: Optional[int] = typer.Option(None, "--port", help="Override API port."),
+):
+    """
+    Start the REST API server.
+    """
+    cfg = build_server_config(config, host, port)
+    try:
+        from .api.server import run
+    except ModuleNotFoundError as exc:
+        missing = exc.name or "an optional dependency"
+        typer.echo(
+            f"Unable to start API server because `{missing}` is not installed. "
+            "Install API dependencies with `poetry install --with api`."
+        )
+        raise typer.Exit(code=1) from exc
+
+    run(cfg)
 
 
 def main():

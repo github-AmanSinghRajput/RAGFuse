@@ -10,7 +10,7 @@ Swap embeddings, vector stores, and LLMs via config — run locally or with API 
 - 🔌 **Pluggable providers**: Hugging Face embeddings, Chroma (now), Pinecone & Weaviate (now), OpenAI LLM (now), more coming.
 - 🧱 **Simple pipeline**: `RAGPipeline.add_documents()` → `RAGPipeline.ask()`.
 - 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
-- ⚙️ **Config-first**: Environment variables or YAML drive providers and options.
+- ⚙️ **Config-first**: Environment variables, YAML, or explicit Python overrides drive providers and options.
 - 🚀 **Local or cloud**: Use local HF models (soon) or API LLMs (OpenAI today).
 - 🏠 **Local LLMs**: LM Studio (OpenAI-compatible) and Ollama (native API).
 - 🌐 **Use over LAN**: Run model on one machine, query from another.
@@ -57,6 +57,9 @@ poetry run ragfuse ask "What is RAG?" --collection demo-v1 --persist-dir ./chrom
 
 # Use hybrid search (BM25 + vector) with Weaviate
 poetry run ragfuse ask "What is RAG?" --hybrid
+
+# Start the REST API server
+poetry run ragfuse serve
 ```
 
 ---
@@ -132,20 +135,35 @@ print([s.metadata.get("source") for s in resp.sources])
 Start the server:
 
 ```bash
+poetry run ragfuse serve
+# or
 poetry run ragfuse-api
 # -> http://localhost:8000
 # Swagger UI: http://localhost:8000/docs
+# ReDoc: http://localhost:8000/redoc
 ```
+
+Developers can open `/docs` in the browser and execute requests directly against the API.
 
 ### Endpoints
 
+- `GET /health`
+  - Returns: `{ "status": "ok", "version": "1.0.0" }`
 - `POST /ingest`  
   - Form fields:  
     - `files`: one or more `.txt` / `.pdf` uploads  
     - `collection` (optional): collection/bucket name  
     - `persist_dir` (optional): Chroma persist directory (for local dev)
-- `GET /query`  
-  - Query params:  
+- `POST /query`
+  - JSON body:
+    - `question`: your question (string, required)
+    - `top_k`: number of chunks to retrieve (int, default 3)
+    - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
+    - `collection` (optional)
+    - `persist_dir` (optional): Chroma persist directory (for local dev)
+    - `filters` (optional): metadata filter object (e.g., `{ "source": "docs/sample.txt" }`)
+- `GET /query`
+  - Query params for compatibility:
     - `question`: your question (string, required)  
     - `top_k`: number of chunks to retrieve (int, default 3)  
     - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
@@ -161,19 +179,28 @@ poetry run ragfuse-api
   - Query params: `collection` (optional), `persist_dir` (optional)  
   - Body (JSON): `{ "confirm": true }`
 
+Protected deployments:
+- Send `Authorization: Bearer <token>` or `X-API-Key: <token>` when API auth is enabled.
+- Swagger UI lets you set these headers manually per request.
+
 **Examples**
 
 ```bash
+# Health
+curl "http://127.0.0.1:8000/health"
+
 # Ingest
 curl -X POST "http://127.0.0.1:8000/ingest" \
   -F "files=@docs/sample.txt" \
   -F "collection=demo-v1" \
   -F "persist_dir=./chroma_db"
 
-# Query
-curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&top_k=3&collection=demo-v1&persist_dir=./chroma_db"
+# Query (POST)
+curl -X POST "http://127.0.0.1:8000/query" \
+  -H "Content-Type: application/json" \
+  -d '{"question":"What is RAG?","top_k":3,"collection":"demo-v1","persist_dir":"./chroma_db"}'
 
-# Query with hybrid search
+# Query with hybrid search (GET compatibility path)
 curl "http://127.0.0.1:8000/query?question=What%20is%20RAG&top_k=3&hybrid=true"
 
 # Query with metadata filter
@@ -230,7 +257,13 @@ For local development, see CONTRIBUTING.md for full details.
 
 ## Configuration
 
-RAGFuse reads from **environment variables** (and later YAML). Common vars:
+RAGFuse config precedence is:
+
+1. Python `dict` overrides
+2. YAML
+3. Environment variables
+
+Common vars:
 
 | Variable | Meaning |
 |---|---|
@@ -252,6 +285,19 @@ RAGFuse reads from **environment variables** (and later YAML). Common vars:
 | `RAGFUSE_VECTOR_STORE_WEAVIATE_CLASS` | `RAGFuseDocuments` |
 | `TOKENIZERS_PARALLELISM` | set `false` to silence HF tokenizers warning |
 
+API security and limits:
+
+| Variable | Meaning |
+|---|---|
+| `RAGFUSE_API_AUTH_ENABLED` | Require API token on `/ingest`, `/query`, `/delete`, `/purge` |
+| `RAGFUSE_API_AUTH_TOKEN` | Shared API token for `Authorization` or `X-API-Key` |
+| `RAGFUSE_API_RATE_LIMIT_ENABLED` | Enable in-process rate limiting |
+| `RAGFUSE_API_RATE_LIMIT_REQUESTS` | Allowed requests in the configured window |
+| `RAGFUSE_API_RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window length |
+| `RAGFUSE_API_MAX_UPLOAD_SIZE_MB` | Per-file upload size limit |
+| `RAGFUSE_API_MAX_UPLOAD_FILES` | Max files per ingest request |
+| `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` | Comma-separated upload allowlist |
+
 **YAML (optional, coming soon):**
 
 ```yaml
@@ -269,7 +315,28 @@ llm:
   model: gpt-4o
   temperature: 0.1
   max_tokens: 1000
+
+api:
+  auth_enabled: true
+  auth_token: change-me
+  rate_limit_enabled: true
+  rate_limit_requests: 60
+  rate_limit_window_seconds: 60
+  max_upload_size_mb: 10
+  max_upload_files: 10
 ```
+
+## Production Security
+
+For internet-facing deployments, enable these at minimum:
+
+1. `RAGFUSE_API_AUTH_ENABLED=true`
+2. Set a strong `RAGFUSE_API_AUTH_TOKEN`
+3. `RAGFUSE_API_RATE_LIMIT_ENABLED=true`
+4. Keep upload limits in place
+5. Terminate TLS in your reverse proxy or hosting platform
+
+`.env` is fine for local development. In production, prefer secrets injected as environment variables by Docker, Kubernetes, systemd, Railway, Render, or your cloud platform.
 
 ---
 

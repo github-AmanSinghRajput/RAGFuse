@@ -5,6 +5,7 @@ from ..interfaces import EmbeddingProvider, VectorStore, LLMProvider
 from ..models import ConfigurationError
 from ..config import RAGConfig
 from ..llms.ollama_llm import OllamaLLM
+from ..llms.hf_local_llm import HFLocalLLM
 
 # Embeddings
 from ..embeddings.huggingface import HuggingFaceEmbeddingProvider
@@ -95,6 +96,16 @@ def create_llm_provider(cfg: RAGConfig) -> LLMProvider:
             model=cfg.llm.model,
             temperature=cfg.llm.temperature,
             max_tokens=cfg.llm.max_tokens,
+        )
+    
+    if provider in ("huggingface_local", "hf_local", "transformers"):
+        return HFLocalLLM(
+            model=cfg.llm.model,
+            temperature=cfg.llm.temperature,
+            max_tokens=cfg.llm.max_tokens,
+            device=cfg.llm.device,
+            dtype=cfg.llm.dtype,
+            trust_remote_code=cfg.llm.trust_remote_code,
         )
     # (Future) elif provider == "anthropic": return AnthropicLLM(...)
     # (Future) elif provider == "gemini": return GeminiLLM(...)
