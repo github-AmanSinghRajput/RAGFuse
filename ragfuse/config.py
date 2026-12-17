@@ -59,6 +59,12 @@ class VectorStoreConfig(BaseModel):
     weaviate_url: Optional[str] = None
     weaviate_api_key: Optional[str] = None
     weaviate_class: Optional[str] = None
+    # gRPC endpoint for the v4 client. Defaults: the URL's host, port 50051.
+    # Weaviate Cloud picks its own and ignores these.
+    weaviate_grpc_host: Optional[str] = None
+    weaviate_grpc_port: Optional[int] = Field(None, ge=1, le=65535)
+    # Hybrid search balance: 0 = keywords only, 1 = meaning (vectors) only.
+    weaviate_hybrid_alpha: float = Field(0.5, ge=0.0, le=1.0)
 
 
 class LLMConfig(BaseModel):
@@ -256,6 +262,12 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
         vs["weaviate_api_key"] = v
     if v := get("VECTOR_STORE_WEAVIATE_CLASS"):
         vs["weaviate_class"] = v
+    if v := get("VECTOR_STORE_WEAVIATE_GRPC_HOST"):
+        vs["weaviate_grpc_host"] = v
+    if v := get("VECTOR_STORE_WEAVIATE_GRPC_PORT"):
+        vs["weaviate_grpc_port"] = int(v)
+    if v := get("VECTOR_STORE_WEAVIATE_HYBRID_ALPHA"):
+        vs["weaviate_hybrid_alpha"] = float(v)
     if vs:
         cfg["vector_store"] = vs
 

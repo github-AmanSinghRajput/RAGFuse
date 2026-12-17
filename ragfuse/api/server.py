@@ -310,7 +310,8 @@ class QueryRequest(BaseModel):
     top_k: int = Field(3, ge=1, le=_MAX_TOP_K)
     collection: Optional[str] = None
     persist_dir: Optional[str] = None
-    hybrid: bool = False
+    hybrid: bool = Field(False, description="Hybrid search (keywords + meaning) at the default balance. Weaviate only; other stores ignore it.")
+    alpha: Optional[float] = Field(None, ge=0.0, le=1.0, description="Hybrid balance, 0 = keywords only, 1 = meaning only. Giving it turns hybrid search on. Weaviate only; other stores ignore it.")
     filters: Optional[Dict[str, Any]] = None
 
 
@@ -320,14 +321,15 @@ def _run_query(
     question: str,
     top_k: int,
     hybrid: bool,
+    alpha: Optional[float],
     filters: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
     try:
         where = normalize(filters)
     except FilterError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid filter: {exc}") from exc
-    pipe = RAGPipeline(cfg)
-    resp = pipe.ask(question, k=top_k, hybrid=hybrid, filters=where)
+    with RAGPipeline(cfg) as pipe:
+        resp = pipe.ask(question, k=top_k, hybrid=hybrid, alpha=alpha, filters=where)
     return {
         "answer": resp.answer,
         "sources": [s.metadata.get("source") for s in resp.sources],
@@ -356,7 +358,6 @@ async def ingest_files(
         collection=collection,
         persist_dir=persist_dir,
     )
-    pipe = RAGPipeline(cfg)
 
     paths: List[str] = []
     source_names: Dict[str, str] = {}
@@ -374,7 +375,8 @@ async def ingest_files(
             # instead of the server's temporary path.
             source_names[path] = Path(f.filename or "").name or Path(path).name
 
-        report = pipe.add_documents(paths, source_names=source_names)
+        with RAGPipeline(cfg) as pipe:
+            report = pipe.add_documents(paths, source_names=source_names)
         _log_event(
             "info",
             "ingest_completed",
@@ -402,9 +404,8 @@ async def query_docs_get(
     top_k: int = Query(3, ge=1, le=_MAX_TOP_K, description="Number of top matching chunks to retrieve."),
     collection: Optional[str] = Query(None, description="Optional collection/namespace name."),
     persist_dir: Optional[str] = Query(None, description="Must match the server's configured Chroma directory."),
-    hybrid: bool = Query(
-        False, description="Use hybrid search when supported (e.g., Weaviate)."
-    ),
+    hybrid: bool = Query(False, description="Hybrid search (keywords + meaning) at the default balance. Weaviate only; other stores ignore it."),
+    alpha: Optional[float] = Query(None, ge=0.0, le=1.0, description="Hybrid balance, 0 = keywords only, 1 = meaning only. Giving it turns hybrid search on. Weaviate only; other stores ignore it."),
     filters: Optional[str] = Query(None, description='JSON metadata filter, e.g. {"source": "docs/sample.txt"}'),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
@@ -422,6 +423,7 @@ async def query_docs_get(
         question=question,
         top_k=top_k,
         hybrid=hybrid,
+        alpha=alpha,
         filters=_parse_filter_json(filters),
     )
     _log_event(
@@ -431,7 +433,8 @@ async def query_docs_get(
         client_id=client_id,
         collection=cfg.vector_store.collection,
         top_k=top_k,
-        hybrid=hybrid,
+        hybrid=hybrid or alpha is not None,
+        alpha=alpha,
         sources=len(out["sources"]),
     )
     return out
@@ -457,6 +460,7 @@ async def query_docs_post(
         question=req.question,
         top_k=req.top_k,
         hybrid=req.hybrid,
+        alpha=req.alpha,
         filters=req.filters,
     )
     _log_event(
@@ -466,7 +470,8 @@ async def query_docs_post(
         client_id=client_id,
         collection=cfg.vector_store.collection,
         top_k=req.top_k,
-        hybrid=req.hybrid,
+        hybrid=req.hybrid or req.alpha is not None,
+        alpha=req.alpha,
         sources=len(out["sources"]),
     )
     return out
@@ -489,8 +494,8 @@ async def delete_items(
         collection=collection,
         persist_dir=persist_dir,
     )
-    pipe = RAGPipeline(cfg)
-    pipe.delete_by_ids(req.ids)
+    with RAGPipeline(cfg) as pipe:
+        pipe.delete_by_ids(req.ids)
     _log_event(
         "info",
         "delete_completed",
@@ -521,8 +526,8 @@ async def purge(
     )
     if not req.confirm:
         return JSONResponse({"error": "Set confirm=true to purge"}, status_code=400)
-    pipe = RAGPipeline(cfg)
-    pipe.purge_vector_store()
+    with RAGPipeline(cfg) as pipe:
+        pipe.purge_vector_store()
     _log_event(
         "info",
         "purge_completed",

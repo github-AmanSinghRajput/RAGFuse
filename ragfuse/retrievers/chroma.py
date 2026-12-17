@@ -58,6 +58,9 @@ class ChromaStore(VectorStore):
         query_embedding: List[float],
         k: int = 5,
         filters: Optional[Dict[str, Any]] = None,
+        *,
+        query_text: Optional[str] = None,  # no hybrid search here; ignored
+        alpha: Optional[float] = None,
     ) -> List[Tuple[Document, float]]:
         where = normalize(filters)  # Chroma needs several keys under $and
         try:

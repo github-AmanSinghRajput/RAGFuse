@@ -50,10 +50,18 @@ class VectorStore(ABC):
         query_embedding: List[float],
         k: int = 5,
         filters: Optional[Dict[str, Any]] = None,
+        *,
+        query_text: Optional[str] = None,
+        alpha: Optional[float] = None,
     ) -> List[Tuple[Document, float]]:
         """
         Return top-k (Document, score) tuples most similar to the query embedding.
         Score convention: higher means more similar (unless documented otherwise).
+
+        `filters` arrive normalized (see ragfuse.filters). Stores that set
+        `supports_hybrid = True` also receive the raw `query_text` and the
+        hybrid balance `alpha` (0 = keywords only, 1 = vectors only); the
+        pipeline never sends those two to other stores.
         """
         raise NotImplementedError
 
@@ -66,6 +74,9 @@ class VectorStore(ABC):
     def get_collection_stats(self) -> Dict[str, Any]:
         """Return store-specific stats: size, dimensions, index info, etc."""
         raise NotImplementedError
+
+    def close(self) -> None:
+        """Release network connections. Stores without any keep this no-op."""
 
 
 # =========================

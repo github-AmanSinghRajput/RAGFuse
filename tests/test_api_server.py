@@ -132,11 +132,18 @@ def test_query_post_applies_overrides_and_filters(monkeypatch):
         def __init__(self, cfg):
             self.cfg = cfg
 
-        def ask(self, question, k=None, hybrid=False, filters=None):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            captured["closed"] = True
+
+        def ask(self, question, k=None, hybrid=False, alpha=None, filters=None):
             captured["ask"] = {
                 "question": question,
                 "k": k,
                 "hybrid": hybrid,
+                "alpha": alpha,
                 "filters": filters,
                 "cfg": self.cfg,
             }
@@ -166,6 +173,7 @@ def test_query_post_applies_overrides_and_filters(monkeypatch):
     assert captured["ask"]["k"] == 4
     assert captured["ask"]["hybrid"] is True
     assert captured["ask"]["filters"] == {"source": {"$eq": "docs/sample.txt"}}
+    assert captured["closed"] is True
 
 
 def test_query_get_rejects_invalid_filter_json():

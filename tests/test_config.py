@@ -1,3 +1,4 @@
+import pytest
 from pathlib import Path
 
 from ragfuse.config import RAGConfig
@@ -36,3 +37,30 @@ def test_from_sources_uses_yaml_when_dict_override_missing(tmp_path, monkeypatch
     cfg = RAGConfig.from_sources(yaml_path=Path(yaml_path))
 
     assert cfg.vector_store.collection == "yaml-collection"
+
+
+def test_weaviate_env_settings(monkeypatch):
+    monkeypatch.setenv("RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_HOST", "grpc.example.com")
+    monkeypatch.setenv("RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_PORT", "50052")
+    monkeypatch.setenv("RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA", "0.25")
+
+    vs = RAGConfig.from_sources().vector_store
+
+    assert vs.weaviate_grpc_host == "grpc.example.com"
+    assert vs.weaviate_grpc_port == 50052
+    assert vs.weaviate_hybrid_alpha == 0.25
+
+
+def test_weaviate_defaults():
+    vs = RAGConfig.from_sources().vector_store
+
+    assert vs.weaviate_grpc_host is None
+    assert vs.weaviate_grpc_port is None
+    assert vs.weaviate_hybrid_alpha == 0.5
+
+
+def test_weaviate_alpha_out_of_range_is_rejected(monkeypatch):
+    monkeypatch.setenv("RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA", "1.5")
+
+    with pytest.raises(ValueError, match="weaviate_hybrid_alpha"):
+        RAGConfig.from_sources()

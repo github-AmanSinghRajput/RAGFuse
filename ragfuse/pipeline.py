@@ -112,19 +112,36 @@ class RAGPipeline:
 
     # ------------- Querying -------------
 
-    def get_similar_documents(self, query: str, k: Optional[int] = None, *, hybrid: bool = False, filters: Optional[Dict[str, Any]] = None,) -> List[Document]:
+    def get_similar_documents(
+        self,
+        query: str,
+        k: Optional[int] = None,
+        *,
+        hybrid: bool = False,
+        alpha: Optional[float] = None,
+        filters: Optional[Dict[str, Any]] = None,
+    ) -> List[Document]:
+        """
+        Retrieve the chunks closest to `query`.
+
+        Hybrid search (keywords plus meaning) runs when `hybrid` is True or an
+        `alpha` is given: 0 = keywords only, 1 = meaning only, default from
+        `vector_store.weaviate_hybrid_alpha`. Stores without hybrid search
+        (Chroma, Pinecone) run a normal vector search instead.
+        """
+        if alpha is not None and not 0.0 <= float(alpha) <= 1.0:
+            raise ValueError(f"alpha must be between 0 and 1, got {alpha}.")
+        where = normalize(filters)
         k = k or self.config.processing.max_documents_per_query
         q_emb = self.embedding_provider.embed_query(query)
-        # Hybrid: only attach raw query for stores that explicitly support it (e.g., Weaviate)
-        eff_filters = dict(normalize(filters) or {})
-        if hybrid and getattr(self.vector_store, "supports_hybrid", False):
-            eff_filters["query_text"] = query
-        elif hybrid:
-            # Store does not support hybrid; ignore the flag to avoid over-filtering
-            pass
-        results = self.vector_store.similarity_search(
-            query_embedding=q_emb, k=int(k), filters=eff_filters if eff_filters else None
-        )
+
+        search: Dict[str, Any] = {"query_embedding": q_emb, "k": int(k), "filters": where}
+        if (hybrid or alpha is not None) and getattr(self.vector_store, "supports_hybrid", False):
+            search["query_text"] = query
+            search["alpha"] = (
+                float(alpha) if alpha is not None else self.config.vector_store.weaviate_hybrid_alpha
+            )
+        results = self.vector_store.similarity_search(**search)
         return [doc for (doc, _) in results]
 
     def ask(
@@ -138,11 +155,14 @@ class RAGPipeline:
         streaming: bool = False,
         extra_llm_params: Optional[Dict[str, Any]] = None,
         hybrid: bool = False,
-        filters: Optional[Dict[str, Any]] = None,  
+        alpha: Optional[float] = None,
+        filters: Optional[Dict[str, Any]] = None,
     ) -> RAGResponse:
         t0 = time.time()
         k = k or self.config.processing.max_documents_per_query
-        retrieved = self.get_similar_documents(question, k=k, hybrid=hybrid, filters=filters)
+        retrieved = self.get_similar_documents(
+            question, k=k, hybrid=hybrid, alpha=alpha, filters=filters
+        )
         llm_resp = self.llm.generate_response(
             question,
             retrieved,
@@ -159,6 +179,20 @@ class RAGPipeline:
             processing_time=round(time.time() - t0, 3),
             metadata={"llm_model": llm_resp.model_name, "provider": self.config.llm.provider},
         )
+
+    # ------------- Lifecycle -------------
+
+    def close(self) -> None:
+        """Close the vector store's network connections (Weaviate holds a gRPC channel)."""
+        close = getattr(self.vector_store, "close", None)
+        if callable(close):
+            close()
+
+    def __enter__(self) -> "RAGPipeline":
+        return self
+
+    def __exit__(self, *exc_info: Any) -> None:
+        self.close()
 
     def delete_by_ids(self, ids: List[str]) -> None:
         self.vector_store.delete_documents(ids)

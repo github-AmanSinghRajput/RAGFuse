@@ -12,12 +12,21 @@ from ragfuse.models import Document, RAGResponse
 
 class _FakePipeline:
     created = []
+    asked = []
+    closed = 0
 
     def __init__(self, cfg):
         self.cfg = cfg
         _FakePipeline.created.append(cfg)
 
-    def ask(self, question, k=None, hybrid=False, filters=None):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        _FakePipeline.closed += 1
+
+    def ask(self, question, k=None, hybrid=False, alpha=None, filters=None):
+        _FakePipeline.asked.append({"hybrid": hybrid, "alpha": alpha})
         return RAGResponse(answer="ok", sources=[Document("chunk", {"source": "a.txt"})])
 
 
@@ -34,6 +43,8 @@ def server(monkeypatch, tmp_path):
     monkeypatch.setattr(module, "RAGPipeline", _FakePipeline)
     module._RATE_LIMIT_STATE.clear()
     _FakePipeline.created.clear()
+    _FakePipeline.asked.clear()
+    _FakePipeline.closed = 0
     return module
 
 
@@ -189,3 +200,27 @@ def test_bad_filter_returns_400(server):
     assert post.status_code == 400 and "$regex" in post.json()["detail"]
     assert get.status_code == 400 and "$regex" in get.json()["detail"]
     assert _FakePipeline.created == []
+
+
+def test_alpha_validated_422(server):
+    client = _client(server)
+
+    post = client.post("/query", json={"question": "q", "alpha": 1.5})
+    get = client.get("/query", params={"question": "q", "alpha": -0.1})
+
+    assert (post.status_code, get.status_code) == (422, 422)
+    assert _FakePipeline.created == []
+
+
+def test_alpha_reaches_pipeline_and_pipeline_is_closed(server):
+    client = _client(server)
+
+    post = client.post("/query", json={"question": "q", "alpha": 0.25})
+    get = client.get("/query", params={"question": "q", "alpha": 0.75})
+
+    assert (post.status_code, get.status_code) == (200, 200)
+    assert _FakePipeline.asked == [
+        {"hybrid": False, "alpha": 0.25},
+        {"hybrid": False, "alpha": 0.75},
+    ]
+    assert _FakePipeline.closed == 2

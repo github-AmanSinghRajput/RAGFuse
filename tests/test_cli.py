@@ -12,6 +12,18 @@ class _FakePipeline:
     def __init__(self, cfg):
         _FakePipeline.configs.append(cfg)
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        _FakePipeline.calls.append(("closed",))
+
+    def ask(self, question, **kwargs):
+        from ragfuse.models import RAGResponse
+
+        _FakePipeline.calls.append(("ask", question, kwargs))
+        return RAGResponse(answer="ok", sources=[])
+
     def delete_by_ids(self, ids):
         _FakePipeline.calls.append(("delete", ids))
 
@@ -37,7 +49,7 @@ def test_delete_and_purge_accept_persist_dir(args, call):
     result = CliRunner().invoke(cli.app, args)
 
     assert result.exit_code == 0, result.output
-    assert _FakePipeline.calls == [call]
+    assert _FakePipeline.calls == [call, ("closed",)]
     assert _FakePipeline.configs[0].vector_store.persist_directory == "./db"
     assert _FakePipeline.configs[0].vector_store.collection == "c1"
 
@@ -72,3 +84,28 @@ def test_bad_filter_exits_2_with_message(args, mentions):
     assert result.exit_code == 2, _all_output(result)
     assert mentions in _all_output(result)
     assert _FakePipeline.configs == []  # rejected before loading any model
+
+
+def test_alpha_option_turns_on_hybrid():
+    result = CliRunner().invoke(cli.app, ["ask", "q", "--alpha", "0.3"])
+
+    assert result.exit_code == 0, _all_output(result)
+    name, question, kwargs = _FakePipeline.calls[0]
+    assert (name, question, kwargs["alpha"]) == ("ask", "q", 0.3)
+    assert _FakePipeline.calls[-1] == ("closed",)
+
+
+def test_hybrid_flag_alone_passes_no_alpha():
+    result = CliRunner().invoke(cli.app, ["ask", "q", "--hybrid"])
+
+    assert result.exit_code == 0, _all_output(result)
+    _, _, kwargs = _FakePipeline.calls[0]
+    assert kwargs["hybrid"] is True and kwargs["alpha"] is None
+
+
+@pytest.mark.parametrize("value", ["2", "-0.5"])
+def test_alpha_option_rejects_out_of_range(value):
+    result = CliRunner().invoke(cli.app, ["ask", "q", "--alpha", value])
+
+    assert result.exit_code != 0
+    assert _FakePipeline.configs == []

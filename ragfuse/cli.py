@@ -71,7 +71,7 @@ def build_server_config(
 
 @app.command()
 def ingest(
-    paths: List[str] = typer.Argument(..., help="One or more file paths (txt/pdf) or raw strings."),
+    paths: List[str] = typer.Argument(..., help="One or more file paths (txt/pdf/docx) or raw strings."),
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
     collection: Optional[str] = typer.Option(None, "--collection", "-n", help="Vector-store collection name."),
     persist_dir: Optional[str] = typer.Option(None, "--persist-dir", "-p", help="Chroma persist directory."),
@@ -80,8 +80,8 @@ def ingest(
     Ingest documents into the configured vector store.
     """
     cfg = build_config(config, collection, persist_dir)
-    pipe = RAGPipeline(cfg)
-    report = pipe.add_documents(paths)
+    with RAGPipeline(cfg) as pipe:
+        report = pipe.add_documents(paths)
     typer.echo(report)
 
 @app.command()
@@ -91,7 +91,18 @@ def ask(
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
     collection: Optional[str] = typer.Option(None, "--collection", "-n", help="Vector-store collection name."),
     persist_dir: Optional[str] = typer.Option(None, "--persist-dir", "-p", help="Chroma persist directory."),
-    hybrid: bool = typer.Option(False, "--hybrid/--no-hybrid", help="Use hybrid search when supported (e.g., Weaviate)."),
+    hybrid: bool = typer.Option(
+        False,
+        "--hybrid/--no-hybrid",
+        help="Hybrid search (keywords + meaning) at the default balance. Weaviate only; other stores ignore it.",
+    ),
+    alpha: Optional[float] = typer.Option(
+        None,
+        "--alpha",
+        min=0.0,
+        max=1.0,
+        help="Hybrid balance, 0 = keywords only, 1 = meaning only. Turns hybrid search on. Weaviate only.",
+    ),
     filter_kv: List[str] = typer.Option(None, "--filter", help="Metadata filter: key=value (repeatable)"),
     filter_json: Optional[str] = typer.Option(None, "--filter-json", help='Metadata filter as JSON, e.g. \'{"source":"docs/sample.txt"}\''),
 ):
@@ -117,8 +128,8 @@ def ask(
         raise typer.Exit(code=2)
 
     cfg = build_config(config, collection, persist_dir)
-    pipe = RAGPipeline(cfg)
-    resp = pipe.ask(question, k=k, hybrid=hybrid, filters=where)
+    with RAGPipeline(cfg) as pipe:
+        resp = pipe.ask(question, k=k, hybrid=hybrid, alpha=alpha, filters=where)
     typer.echo("\nAnswer:\n" + resp.answer + "\n")
     typer.echo("Sources:")
     for i, s in enumerate(resp.sources, 1):
@@ -134,8 +145,8 @@ def delete(
 ):
     """Delete specific documents by ID."""
     cfg = build_config(config, collection, persist_dir)
-    pipe = RAGPipeline(cfg)
-    pipe.delete_by_ids(ids)
+    with RAGPipeline(cfg) as pipe:
+        pipe.delete_by_ids(ids)
     typer.echo({"deleted": len(ids)})
 
 
@@ -156,8 +167,8 @@ def purge(
         raise typer.Exit(code=1)
 
     cfg = build_config(config, collection, persist_dir)
-    pipe = RAGPipeline(cfg)
-    pipe.purge_vector_store()
+    with RAGPipeline(cfg) as pipe:
+        pipe.purge_vector_store()
     typer.echo({"purged": True})
 
 
