@@ -1,9 +1,26 @@
-# RAGFuse 1.0 Release Checklist
+# Releasing RAGFuse
+
+Releases go to PyPI as `ragfuse-ai` through GitHub Actions ("trusted publishing"):
+no PyPI password or token is stored anywhere.
+
+## Steps
+
+1. Bump `version` in `pyproject.toml` and `__version__` in `ragfuse/__init__.py`.
+2. Add the release to `CHANGELOG.md`.
+3. Push to `main` and wait for CI to pass.
+4. On GitHub, draft a release with the tag `v<version>` (for example `v1.0.1`) and publish it.
+5. The **Publish to PyPI** workflow tests, builds and uploads the package.
+   It refuses to run if the tag and the `pyproject.toml` version differ.
+
+## One-time PyPI setup
+
+On PyPI: Account settings → Publishing → add a GitHub trusted publisher with
+owner `github-AmanSinghRajput`, repository `RAGFuse`, workflow `publish.yml`, environment `pypi`.
 
 ## Automated
 
 ```bash
-POETRY_VIRTUALENVS_IN_PROJECT=true poetry run pytest -q
+poetry run pytest
 poetry build
 ```
 
@@ -31,13 +48,6 @@ poetry build
    verify at least one of LM Studio or Ollama using the env helper scripts
 11. Provider smoke tests:
    verify configured Pinecone and/or Weaviate environments if they are part of the release target
-
-## PyPI Publish
-
-```bash
-poetry config pypi-token.pypi <token>
-poetry publish
-```
 
 ## Release Gate
 

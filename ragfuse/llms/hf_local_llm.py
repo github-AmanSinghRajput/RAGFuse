@@ -14,7 +14,7 @@ def _lazy_imports():
     except Exception as e:
         raise LLMError(
             "Transformers/torch not installed. Install with: "
-            "`poetry add transformers` (torch comes via sentence-transformers or install separately)"
+            'pip install "ragfuse-ai[hf-local]"'
         ) from e
 
 def _resolve_device(user_device: Optional[str]) -> str:
@@ -85,16 +85,16 @@ class HFLocalLLM(LLMProvider):
         )
         self._model = AutoModelForCausalLM.from_pretrained(
             model,
-            torch_dtype=dt,
+            dtype=dt,
             trust_remote_code=trust_remote_code,
             device_map="auto" if dev != "cpu" else None,
         )
-        self._pipe = pipeline(
-            "text-generation",
-            model=self._model,
-            tokenizer=self.tokenizer,
-            device=0 if dev == "cuda" else -1,  # cpu/mps handled by torch backend
-        )
+        pipe_kwargs: Dict[str, Any] = {"model": self._model, "tokenizer": self.tokenizer}
+        # A model placed by device_map is already on its device; transformers
+        # refuses a second `device` for it.
+        if getattr(self._model, "hf_device_map", None) is None:
+            pipe_kwargs["device"] = dev
+        self._pipe = pipeline("text-generation", **pipe_kwargs)
 
     def name(self) -> str:
         return f"hf_local::{self.model_name}"

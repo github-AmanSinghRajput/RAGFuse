@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
 import os
-from uuid import uuid4  # <-- add this
+from uuid import uuid4
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document as LCDocument
@@ -79,11 +79,9 @@ class ChromaStore(VectorStore):
     def clear(self) -> None:
         """Optional hook used by pipeline.purge_vector_store()."""
         try:
-            # wipe everything in this collection
-            # (Chroma via LangChain supports delete(where={}) to clear)
-            self.db.delete(where={})
-            if hasattr(self.db, "persist"):
-                self.db.persist()
+            # Drop and recreate the collection. (chromadb 1.x rejects
+            # delete(where={}), which this used to call.)
+            self.db.reset_collection()
         except Exception as e:
             raise VectorStoreError(f"Chroma clear failed: {e}") from e
 

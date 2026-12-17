@@ -1,49 +1,83 @@
 [project]
-name = "ragfuse"
+name = "ragfuse-ai"
 version = "1.0.0"
-description = "A lightweight, provider-agnostic Python engine for retrieval-augmented generation."
+description = "Ask questions about your own documents. Swap the embedding model, vector database or LLM in one setting: Chroma, Pinecone, Weaviate, OpenAI, Ollama, LM Studio or a local Hugging Face model."
 authors = [
-    { name = "github-AmanSinghRajput", email = "rajput.aman900@gmail.com" }
+    { name = "Aman Singh Rajput", email = "rajput.aman900@gmail.com" }
 ]
 readme = "README.md"
-requires-python = ">=3.10,<4.0"
+requires-python = ">=3.11,<4.0"
 license = { text = "MIT" }
-keywords = ["rag", "llm", "retrieval", "vector-database", "ai"]
+keywords = [
+    "rag",
+    "retrieval-augmented-generation",
+    "llm",
+    "langchain",
+    "vector-database",
+    "embeddings",
+    "chroma",
+    "pinecone",
+    "weaviate",
+    "ollama",
+    "openai",
+]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
 ]
+# Lower bounds sit at or above the release that fixed every published
+# advisory (OSV / GitHub Advisory Database) for that package.
 dependencies = [
-    "langchain (>=0.3.27,<0.4.0)",
-    "chromadb (>=1.0.15,<2.0.0)",
-    "sentence-transformers (>=5.1.0,<6.0.0)",
-    "pypdf (>=5.9.0,<6.0.0)",
-    "python-dotenv (>=1.1.1,<2.0.0)",
-    "langchain-community (>=0.3.27,<0.4.0)",
-    "langchain-huggingface (>=0.3.1,<0.4.0)",
-    "langchain-text-splitters (>=0.3.9,<0.4.0)",
-    "langchain-chroma (>=0.2.5,<0.3.0)",
-    "langchain-openai (>=0.3.29,<0.4.0)",
-    "openai (>=1.99.5,<2.0.0)",
-    "pydantic (>=2,<3)",
-    "pyyaml (>=6.0.2,<7.0.0)",
-    "typer (>=0.12,<1.0)",
-    "pinecone-client (>=3.2,<4.0)",
-    "weaviate-client (>=3.26,<4.0)",
-    "python-docx (>=0.8.11,<1.0.0)",
-    "reportlab (>=4,<5)",
-    "langchain-core (>=0.3.74,<0.4.0)",
-    "requests (>=2.32.5,<3.0.0)"
+    "langchain-core>=1.3.3,<2",
+    "langchain-huggingface>=1.0,<2",
+    "langchain-chroma>=1.0,<2",
+    "langchain-text-splitters>=1.1.2,<2",
+    "chromadb>=1.5,<2",
+    "sentence-transformers>=5.6.0,<7",
+    # sentence-transformers accepts older torch and transformers releases with
+    # known model-loading flaws, so these floors are set here.
+    "torch>=2.13",
+    "transformers>=5.10.0",
+    "openai>=1.99,<4",
+    "pypdf>=6.21.4,<8",
+    "python-docx>=1.1,<2",
+    "python-dotenv>=1.2.2,<2",
+    "pydantic>=2.7,<3",
+    "pyyaml>=6.0.2,<7",
+    "typer>=0.12,<1",
+    "tqdm>=4.66.3,<5",
+    "requests>=2.33.0,<3",
 ]
 
-[build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
+[project.optional-dependencies]
+# REST server: `ragfuse serve` / `ragfuse-api`
+api = [
+    "fastapi>=0.120",
+    "starlette>=1.3.1",
+    "uvicorn[standard]>=0.30",
+    "python-multipart>=0.0.31",
+]
+pinecone = ["pinecone>=5,<12"]
+weaviate = [
+    "weaviate-client>=3.26.7,<4",
+    "authlib>=1.9.1",
+]
+# Local text generation with `llm.provider = huggingface_local`
+hf-local = ["accelerate>=1.0"]
+dev = [
+    "pytest>=9.0",
+    "httpx>=0.28",
+]
 
 [project.scripts]
 ragfuse = "ragfuse.cli:main"
@@ -53,30 +87,19 @@ ragfuse-api = "ragfuse.api.server:run"
 Homepage = "https://github.com/github-AmanSinghRajput/RAGFuse"
 Repository = "https://github.com/github-AmanSinghRajput/RAGFuse"
 Issues = "https://github.com/github-AmanSinghRajput/RAGFuse/issues"
+Changelog = "https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md"
 
-# --- Optional API extras (FastAPI server) ---
-[tool.poetry.group.api]
-optional = true
+[tool.poetry]
+# The distribution is `ragfuse-ai`; the import name stays `ragfuse`.
+packages = [{ include = "ragfuse" }]
+include = [
+    { path = "CHANGELOG.md", format = "sdist" },
+    { path = "tests", format = "sdist" },
+]
 
-[project.optional-dependencies]
-hf-local = ["transformers>=4.41.0"]
-
-
-[tool.poetry.group.api.dependencies]
-fastapi = ">=0.116.1,<0.117.0"
-uvicorn = { version = ">=0.35.0,<0.36.0", extras = ["standard"] }
-python-multipart = ">=0.0.20,<0.0.21"
-
-# --- Test/dev tooling ---
-[tool.poetry.group.test]
-optional = true
-
-[tool.poetry.group.test.dependencies]
-pytest = ">=7.4,<9.0"
-pytest-asyncio = ">=0.23,<0.25"
-anyio = ">=4.4,<5.0"
-httpx = ">=0.27,<0.28"
-respx = ">=0.21,<0.22"
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
 
 [tool.pytest.ini_options]
 addopts = "-q"

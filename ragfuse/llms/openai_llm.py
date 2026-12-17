@@ -132,12 +132,8 @@ class OpenAILLM(LLMProvider):
                 tokens_used = int(getattr(usage, "total_tokens", 0) or 0)
                 finish_reason = getattr(r, "finish_reason", "stop") or "stop"
 
-            # 3) Last-resort: unit-test stub path (don’t call network)
             else:
-                # Return a deterministic stub; tests that only care about prompt assembly won’t fail.
-                content = "OK"
-                tokens_used = 0
-                finish_reason = "stop"
+                raise LLMError("The OpenAI client has no chat.completions or responses API.")
 
             return LLMResponse(
                 text=content,

@@ -117,7 +117,7 @@ def delete(
     ids: List[str] = typer.Argument(..., help="One or more document IDs to delete from the vector store."),
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
     collection: Optional[str] = typer.Option(None, "--collection", help="Override collection/class name."),
-    persist_dir: Optional[Path] = typer.Option(None, "--persist-dir", help="Override local persist dir."),
+    persist_dir: Optional[str] = typer.Option(None, "--persist-dir", help="Override local persist dir."),
 ):
     """Delete specific documents by ID."""
     cfg = build_config(config, collection, persist_dir)
@@ -130,7 +130,7 @@ def delete(
 def purge(
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
     collection: Optional[str] = typer.Option(None, "--collection", help="Override collection/class name."),
-    persist_dir: Optional[Path] = typer.Option(None, "--persist-dir", help="Override local persist dir."),
+    persist_dir: Optional[str] = typer.Option(None, "--persist-dir", help="Override local persist dir."),
     yes: bool = typer.Option(False, "--yes", help="Confirm destructive operation."),
 ):
     """
@@ -164,7 +164,7 @@ def serve(
         missing = exc.name or "an optional dependency"
         typer.echo(
             f"Unable to start API server because `{missing}` is not installed. "
-            "Install API dependencies with `poetry install --with api`."
+            'Install the API extra with: pip install "ragfuse-ai[api]"'
         )
         raise typer.Exit(code=1) from exc
 

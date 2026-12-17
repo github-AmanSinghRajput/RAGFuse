@@ -2,7 +2,36 @@
 
 All notable changes to this project will be documented here.
 
-## [1.0.0] - 2026-03-15
+## [1.0.0] - 2026-12-17
+
+First release on PyPI, as `ragfuse-ai` (`pip install ragfuse-ai`). The import name stays `ragfuse`.
+
+### Security
+- Upgraded every dependency past its published advisories (35 vulnerable packages in the previous lock, among them pypdf, pillow, aiohttp, starlette, python-multipart, torch, transformers, langchain-core and urllib3). Dropped unused `langchain`, `langchain-community`, `langchain-openai` and `reportlab`.
+- REST API: callers can no longer choose a directory on the server (`persist_dir` must match the server's own setting).
+- REST API: `X-Forwarded-For` is ignored unless `RAGFUSE_API_TRUST_PROXY_HEADERS=true`, so callers can't dodge the rate limit with fake addresses; idle clients are dropped from the rate-limit table.
+- REST API: listens on `127.0.0.1` by default and warns when reachable from the network without auth.
+- REST API: collection names are limited to letters, numbers, `-` and `_`; `top_k` to 1–50.
+- REST API: auth and rate limits are checked before any caller-supplied setting is used.
+- REST API: failed token guesses count toward the rate limit.
+
+### Changed
+- Requires Python 3.11+ (3.10 reached end of life in October 2026). Tested on 3.11–3.14.
+- Optional extras: `api`, `pinecone`, `weaviate`, `hf-local`. A plain install no longer pulls Pinecone, Weaviate or FastAPI.
+- Pinecone uses the current `pinecone` package (the old `pinecone-client` is deprecated).
+
+### Fixed
+- The API server failed to start on current FastAPI releases.
+- `ragfuse purge` and `/purge` failed on Chroma.
+- `ragfuse delete` and `ragfuse purge` crashed when given `--persist-dir`.
+- Local Hugging Face models failed on GPUs (the model was placed twice).
+- `.env` is read from the folder you run RAGFuse in, not from next to the installed package.
+- Ingesting a long string as inline text crashed on Python 3.11/3.12.
+- The OpenAI provider could return the placeholder answer "OK" instead of an error.
+- Answers reported `openai` as the provider whatever LLM was configured.
+- API answers listed temporary upload paths as sources instead of the uploaded file names.
+- Importing the Ollama provider required `sympy`.
+
 
 ### Added
 - Core pipeline: `RAGPipeline` with document ingestion and `ask()` QA flow; environment-driven config.

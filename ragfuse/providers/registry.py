@@ -10,9 +10,8 @@ from ..llms.hf_local_llm import HFLocalLLM
 # Embeddings
 from ..embeddings.huggingface import HuggingFaceEmbeddingProvider
 
-# Vector stores
-from ..retrievers.chroma import ChromaStore  # make sure folder is `retrievers/`
-from ..retrievers.pinecone_store import PineconeStore
+# Vector stores (Pinecone and Weaviate are optional extras, imported on use)
+from ..retrievers.chroma import ChromaStore
 
 # LLMs
 from ..llms.openai_llm import OpenAILLM
@@ -25,6 +24,12 @@ def create_embedding_provider(cfg: RAGConfig) -> EmbeddingProvider:
     # (Future) elif provider == "openai": ...
     # (Future) elif provider == "cohere": ...
     raise ConfigurationError(f"Unsupported embedding provider: {provider}")
+
+
+def _missing_extra(store: str, extra: str, exc: ModuleNotFoundError) -> ConfigurationError:
+    return ConfigurationError(
+        f'{store} support is not installed. Install it with: pip install "ragfuse-ai[{extra}]"'
+    )
 
 
 def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -> VectorStore:
@@ -43,6 +48,10 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
         )
 
     if provider == "pinecone":
+        try:
+            from ..retrievers.pinecone_store import PineconeStore
+        except ModuleNotFoundError as exc:
+            raise _missing_extra("Pinecone", "pinecone", exc) from exc
         dim = embedding_provider.get_dimension()
         index_name = (
             cfg.vector_store.pinecone_index
@@ -67,7 +76,10 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
 
         class_name = cfg.vector_store.weaviate_class or f"RAGFuse_{cfg.vector_store.collection}"
 
-        from ..retrievers.weaviate_store import WeaviateStore
+        try:
+            from ..retrievers.weaviate_store import WeaviateStore
+        except ModuleNotFoundError as exc:
+            raise _missing_extra("Weaviate", "weaviate", exc) from exc
         return WeaviateStore(
             url=cfg.vector_store.weaviate_url,
             api_key=cfg.vector_store.weaviate_api_key,

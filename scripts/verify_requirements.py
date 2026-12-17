@@ -6,28 +6,30 @@ from importlib.metadata import PackageNotFoundError, version
 
 PKGS = [
     # Core
-    ("langchain", "langchain"),
-    ("chromadb", "chromadb"),
-    ("sentence_transformers", "sentence-transformers"),
-    ("pypdf", "pypdf"),
-    ("dotenv", "python-dotenv"),
-    ("langchain_community", "langchain-community"),
+    ("langchain_core", "langchain-core"),
     ("langchain_huggingface", "langchain-huggingface"),
     ("langchain_text_splitters", "langchain-text-splitters"),
     ("langchain_chroma", "langchain-chroma"),
-    ("langchain_openai", "langchain-openai"),
+    ("chromadb", "chromadb"),
+    ("sentence_transformers", "sentence-transformers"),
+    ("torch", "torch"),
+    ("transformers", "transformers"),
     ("openai", "openai"),
+    ("pypdf", "pypdf"),
+    ("docx", "python-docx"),
+    ("dotenv", "python-dotenv"),
     ("pydantic", "pydantic"),
     ("yaml", "pyyaml"),
     ("typer", "typer"),
-    ("pinecone", "pinecone-client"),
-    ("weaviate", "weaviate-client"),
-    ("docx", "python-docx"),
-    ("reportlab", "reportlab"),
-    # API (optional group)
+    ("tqdm", "tqdm"),
+    ("requests", "requests"),
+    # Extras: pip install "ragfuse-ai[api,pinecone,weaviate,hf-local]"
     ("fastapi", "fastapi"),
     ("uvicorn", "uvicorn"),
     ("multipart", "python-multipart"),
+    ("pinecone", "pinecone"),
+    ("weaviate", "weaviate-client"),
+    ("accelerate", "accelerate"),
 ]
 
 def check(pkg_import: str, pkg_name: str):
@@ -53,10 +55,10 @@ def main():
             missing.append(dist)
 
     if missing:
-        print("\nSome packages are missing. If you use Poetry, try:")
-        print("  poetry install --with api")
-        print("\nOr install specific ones, e.g.:")
-        print("  poetry add " + " ".join(missing))
+        print("\nSome packages are missing. Optional ones come with extras:")
+        print('  pip install "ragfuse-ai[api,pinecone,weaviate,hf-local]"')
+        print("\nIn a clone of the repo:")
+        print("  poetry install --all-extras")
     else:
         print("\nAll listed requirements are importable.")
 

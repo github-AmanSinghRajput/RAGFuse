@@ -15,7 +15,15 @@ try:
 except Exception:
     _HAS_DOCX = False
 
-from ..models import Document
+
+def is_existing_file(source: Union[str, Path]) -> bool:
+    """True only for a path to a real file. Long inline text is not a path:
+    asking the OS about it raises "file name too long" on Python < 3.13."""
+    try:
+        return Path(source).is_file()
+    except (OSError, ValueError):
+        return False
+
 
 class TextProcessor(DocumentProcessor):
     def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
@@ -28,7 +36,7 @@ class TextProcessor(DocumentProcessor):
     def process(self, source: Union[str, Path]) -> List[Document]:
         path = None
         text: str
-        if isinstance(source, (str, Path)) and Path(source).exists():
+        if isinstance(source, (str, Path)) and is_existing_file(source):
             path = Path(source)
             text = path.read_text(encoding="utf-8")
             src = str(path)
@@ -87,8 +95,7 @@ class DocxProcessor:
     def _read_docx_text(self, path: Path) -> str:
         if not _HAS_DOCX:
             raise RuntimeError(
-                "python-docx is not installed. Install it with:\n"
-                '  poetry add "python-docx>=0.8.11,<1.0.0"'
+                "python-docx is not installed. Reinstall RAGFuse with: pip install ragfuse-ai"
             )
         doc = _DocxDocument(str(path))
         # paragraphs + tables (basic pass)
@@ -107,7 +114,7 @@ class DocxProcessor:
         # If it's a real file path and endswith .docx, parse; else fallback to text.
         if isinstance(path_or_text, (str, Path)):
             p = Path(path_or_text)
-            if p.exists() and p.suffix.lower() == ".docx":
+            if is_existing_file(p) and p.suffix.lower() == ".docx":
                 full_text = self._read_docx_text(p)
                 source = str(p)
             else:

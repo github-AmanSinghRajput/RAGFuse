@@ -26,25 +26,25 @@ Be kind, be respectful, and help each other learn. We’re building a welcoming 
 ## Project Setup
 
 ### Requirements
-- Python 3.10+
-- [Poetry](https://python-poetry.org/)
+- Python 3.11+
+- [Poetry](https://python-poetry.org/) (or plain pip)
 
 ### Clone & Install
 ```bash
-git clone https://github.com/your-org/RAGFuse.git
+git clone https://github.com/github-AmanSinghRajput/RAGFuse.git
 cd RAGFuse
 
-# Base install
-poetry install
+# Everything: API server, Pinecone, Weaviate, local HF models, test tools
+poetry install --all-extras
 
-# Optional: include API server dependencies (FastAPI, Uvicorn)
-poetry install --with api
+# Or with pip
+pip install -e ".[api,dev]"
 ```
 
 ### Environment
 Create a `.env` from the example and set your keys:
 ```bash
-cp .env.example .env
+cp env.example .env
 # edit .env and set OPENAI_API_KEY, etc.
 ```
 
@@ -99,30 +99,24 @@ curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&filters=%7B%5C"sou
 
 ## Testing
 
-We use `pytest`. (Full test suite coming in Phase 5.)
+We use `pytest`. Tests need no network and no API keys; they ignore your `.env`.
 
 ```bash
-poetry run pytest -q
+poetry run pytest
 ```
 
 ### Provider tests (no real network)
 
 - CI should not call external services. Use stubs/mocks for LLMs and vector stores.
-- See `tests/test_openai_llm.py` for the unit-test stub pattern against `LLMProvider`.
+- See `tests/test_openai_llm.py` for the pattern: build the real provider, then swap its client for a fake.
+- Never replace a module in `sys.modules` at import time; use `monkeypatch` inside the test so other tests see the real library.
 - When adding a new LLM provider, ensure it implements `LLMProvider.generate_response(...)` and add a minimal test mirroring the OpenAI test (no HTTP calls).
 - For stores, prefer lightweight fakes over live backends; end-to-end coverage with real services can live in separate, manual scripts.
 
 ### Local Test Matrix
 
-By default, tests use **Chroma** (no external dependencies). To test **Pinecone** or **Weaviate**:
-
-```bash
-# Test with Pinecone (requires API key in .env)
-RAGFUSE_VECTOR_STORE_PROVIDER=pinecone poetry run pytest -q
-
-# Test with Weaviate (requires URL/API key in .env)
-RAGFUSE_VECTOR_STORE_PROVIDER=weaviate poetry run pytest -q
-```
+The suite covers Chroma with a real on-disk database. Pinecone and Weaviate need live services,
+so check them by hand with the manual steps below.
 
 If you add a provider or API surface, add tests covering the new code paths.
 

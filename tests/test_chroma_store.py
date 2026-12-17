@@ -1,31 +1,6 @@
 # tests/test_chroma_store.py
-import sys, types
 from typing import Any, Dict, List, Tuple
 
-# ---- stub optional deps BEFORE importing our code ----
-# langchain_chroma
-chroma_stub = types.ModuleType("langchain_chroma")
-class _StubChroma:
-    pass
-chroma_stub.Chroma = _StubChroma
-sys.modules["langchain_chroma"] = chroma_stub
-
-# langchain_core.documents.Document
-lc_docs_mod = types.ModuleType("langchain_core.documents")
-class _LCDocument:
-    def __init__(self, page_content: str, metadata: dict | None = None):
-        self.page_content = page_content
-        self.metadata = metadata or {}
-lc_docs_mod.Document = _LCDocument
-sys.modules["langchain_core.documents"] = lc_docs_mod
-
-# langchain_core.embeddings.Embeddings
-lc_emb_mod = types.ModuleType("langchain_core.embeddings")
-class _Embeddings:
-    pass
-lc_emb_mod.Embeddings = _Embeddings
-sys.modules["langchain_core.embeddings"] = lc_emb_mod
-# -------------------------------------------------------
 
 from ragfuse.retrievers.chroma import ChromaStore
 from ragfuse.models import Document

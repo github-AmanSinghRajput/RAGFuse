@@ -1,17 +1,26 @@
 # RAGFuse
 
+[![PyPI](https://img.shields.io/pypi/v/ragfuse-ai)](https://pypi.org/project/ragfuse-ai/)
+[![Python](https://img.shields.io/pypi/pyversions/ragfuse-ai)](https://pypi.org/project/ragfuse-ai/)
+[![CI](https://github.com/github-AmanSinghRajput/RAGFuse/actions/workflows/ci.yml/badge.svg)](https://github.com/github-AmanSinghRajput/RAGFuse/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/LICENSE)
+
 **RAGFuse** is a modular, vendor-agnostic Python toolkit for building Retrieval-Augmented Generation (RAG) systems fast.  
 Swap embeddings, vector stores, and LLMs via config — run locally or with API providers.
+
+```bash
+pip install ragfuse-ai
+```
 
 ---
 
 ## Features
 
-- 🔌 **Pluggable providers**: Hugging Face embeddings, Chroma (now), Pinecone & Weaviate (now), OpenAI LLM (now), more coming.
+- 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone and Weaviate vector stores; OpenAI, LM Studio, Ollama and local Hugging Face LLMs.
 - 🧱 **Simple pipeline**: `RAGPipeline.add_documents()` → `RAGPipeline.ask()`.
 - 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
 - ⚙️ **Config-first**: Environment variables, YAML, or explicit Python overrides drive providers and options.
-- 🚀 **Local or cloud**: Use local HF models (soon) or API LLMs (OpenAI today).
+- 🚀 **Local or cloud**: Run a local Hugging Face model on CPU, CUDA or Apple Silicon, or call an API LLM.
 - 🏠 **Local LLMs**: LM Studio (OpenAI-compatible) and Ollama (native API).
 - 🌐 **Use over LAN**: Run model on one machine, query from another.
 
@@ -19,19 +28,29 @@ Swap embeddings, vector stores, and LLMs via config — run locally or with API 
 
 ## Install
 
-### With Poetry (recommended)
+Python 3.11 or newer.
 
 ```bash
-# base install
-poetry install
-
-# include optional API server deps (FastAPI, Uvicorn) if you want /ingest + /query
-poetry install --with api
+pip install ragfuse-ai
 ```
+
+The package installs as `ragfuse-ai`; you import it as `ragfuse` and run it as `ragfuse`.
+Add extras for what you use:
+
+| Extra | Adds | Install |
+|---|---|---|
+| `api` | REST server (`ragfuse serve`) | `pip install "ragfuse-ai[api]"` |
+| `pinecone` | Pinecone vector store | `pip install "ragfuse-ai[pinecone]"` |
+| `weaviate` | Weaviate vector store | `pip install "ragfuse-ai[weaviate]"` |
+| `hf-local` | Local Hugging Face LLM on GPU / Apple Silicon | `pip install "ragfuse-ai[hf-local]"` |
+
+Combine them: `pip install "ragfuse-ai[api,pinecone]"`.
+
+To work on RAGFuse itself, clone the repo and run `poetry install --all-extras` (or `pip install -e ".[api,dev]"`).
 
 ### Environment
 
-Create a `.env` (see [.env.example](./.env.example)) and set at least:
+Create a `.env` in the folder you run RAGFuse from (see [env.example](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/env.example)) and set at least:
 
 ```
 OPENAI_API_KEY=sk-...
@@ -47,19 +66,19 @@ TOKENIZERS_PARALLELISM=false
 
 ```bash
 # Ingest a file into the default collection
-poetry run ragfuse ingest docs/sample.txt
+ragfuse ingest docs/sample.txt
 
 # Or specify collection / persist-dir (recommended to isolate runs)
-poetry run ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./chroma_db
+ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./chroma_db
 
 # Ask a question
-poetry run ragfuse ask "What is RAG?" --collection demo-v1 --persist-dir ./chroma_db
+ragfuse ask "What is RAG?" --collection demo-v1 --persist-dir ./chroma_db
 
 # Use hybrid search (BM25 + vector) with Weaviate
-poetry run ragfuse ask "What is RAG?" --hybrid
+ragfuse ask "What is RAG?" --hybrid
 
 # Start the REST API server
-poetry run ragfuse serve
+ragfuse serve
 ```
 
 ---
@@ -76,8 +95,8 @@ Run your LLM locally and access it from another machine over LAN. Two options:
 
 # on Mac (client):
 source ./env.lmstudio.sh
-poetry run ragfuse ingest docs/sample.txt --collection demo --persist-dir ./chroma_db
-poetry run ragfuse ask "What is RAG?" --collection demo --persist-dir ./chroma_db
+ragfuse ingest docs/sample.txt --collection demo --persist-dir ./chroma_db
+ragfuse ask "What is RAG?" --collection demo --persist-dir ./chroma_db
 ```
 
 `env.lmstudio.sh` sets:
@@ -99,7 +118,7 @@ ollama pull qwen2.5:7b-instruct
 
 # on Mac (client):
 source ./env.ollama.sh
-poetry run ragfuse ask "What is RAGFuse?" --collection demo --persist-dir ./chroma_db
+ragfuse ask "What is RAGFuse?" --collection demo --persist-dir ./chroma_db
 ```
 
 `env.ollama.sh` sets:
@@ -135,15 +154,20 @@ print([s.metadata.get("source") for s in resp.sources])
 Start the server:
 
 ```bash
-poetry run ragfuse serve
+pip install "ragfuse-ai[api]"
+ragfuse serve
 # or
-poetry run ragfuse-api
-# -> http://localhost:8000
+ragfuse-api
+# -> http://127.0.0.1:8000
 # Swagger UI: http://localhost:8000/docs
 # ReDoc: http://localhost:8000/redoc
 ```
 
 Developers can open `/docs` in the browser and execute requests directly against the API.
+
+The server listens on `127.0.0.1` (this machine only) by default. To serve other machines, set
+`RAGFUSE_API_HOST=0.0.0.0` together with `RAGFUSE_API_AUTH_ENABLED=true` and a token; RAGFuse logs a
+warning if it is reachable from the network without one.
 
 ### Endpoints
 
@@ -151,24 +175,24 @@ Developers can open `/docs` in the browser and execute requests directly against
   - Returns: `{ "status": "ok", "version": "1.0.0" }`
 - `POST /ingest`  
   - Form fields:  
-    - `files`: one or more `.txt` / `.pdf` uploads  
+    - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name)  
     - `collection` (optional): collection/bucket name  
-    - `persist_dir` (optional): Chroma persist directory (for local dev)
+    - `persist_dir` (optional): must match the server's configured Chroma directory
 - `POST /query`
   - JSON body:
     - `question`: your question (string, required)
-    - `top_k`: number of chunks to retrieve (int, default 3)
+    - `top_k`: number of chunks to retrieve (int, 1–50, default 3)
     - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
     - `collection` (optional)
-    - `persist_dir` (optional): Chroma persist directory (for local dev)
+    - `persist_dir` (optional): must match the server's configured Chroma directory
     - `filters` (optional): metadata filter object (e.g., `{ "source": "docs/sample.txt" }`)
 - `GET /query`
   - Query params for compatibility:
     - `question`: your question (string, required)  
-    - `top_k`: number of chunks to retrieve (int, default 3)  
+    - `top_k`: number of chunks to retrieve (int, 1–50, default 3)  
     - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
     - `collection` (optional)  
-    - `persist_dir` (optional): Chroma persist directory (for local dev)  
+    - `persist_dir` (optional): must match the server's configured Chroma directory  
     - `filters` (optional): JSON metadata filter, URL-encoded (e.g., `{\"source\": \"docs/sample.txt\"}`)
 
 - `POST /delete`  
@@ -182,6 +206,8 @@ Developers can open `/docs` in the browser and execute requests directly against
 Protected deployments:
 - Send `Authorization: Bearer <token>` or `X-API-Key: <token>` when API auth is enabled.
 - Swagger UI lets you set these headers manually per request.
+- Callers can choose a `collection` (letters, numbers, `-` and `_`, up to 63 characters) but never a
+  directory on the server: the vector store location is set on the server only.
 
 **Examples**
 
@@ -230,15 +256,17 @@ curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&filters=%7B%5C"sou
 
 ## Testing
 
-Run the unit tests (no network required):
+Run the tests (no network or API keys needed):
 
 ```bash
-poetry run pytest -v
+poetry install --all-extras
+poetry run pytest
 ```
 
 Notes:
-- Tests stub the OpenAI client and Chroma backend; they are fast and offline-friendly.
-- Verify your environment: `poetry run python scripts/verify_requirements.py`.
+- LLM calls are faked; Chroma tests use a real on-disk database in a temporary folder.
+- Tests ignore your `.env`, so local keys never reach them.
+- CI runs the suite on Python 3.11 to 3.14 and audits every dependency for known vulnerabilities weekly.
 
 ---
 
@@ -246,11 +274,11 @@ Notes:
 
 For local development, see CONTRIBUTING.md for full details.
 
-- Setup: `poetry install` (and `poetry install --with api` for REST server)
+- Setup: `poetry install --all-extras` (or `pip install -e ".[api,dev]"`)
 - Environment: copy `env.example` to `.env` and set keys
 - CLI: `poetry run ragfuse --help`
-- API: `poetry run ragfuse-api` then visit `http://localhost:8000/docs`
-- Tests: `poetry run pytest -v`
+- API: `poetry run ragfuse-api` then visit `http://127.0.0.1:8000/docs`
+- Tests: `poetry run pytest`
 - Sanity: `poetry run python scripts/verify_requirements.py`
 
 ---
@@ -289,16 +317,19 @@ API security and limits:
 
 | Variable | Meaning |
 |---|---|
+| `RAGFUSE_API_HOST` | Address to listen on (default `127.0.0.1`; `0.0.0.0` serves the network) |
+| `RAGFUSE_API_PORT` | Port (default `8000`) |
 | `RAGFUSE_API_AUTH_ENABLED` | Require API token on `/ingest`, `/query`, `/delete`, `/purge` |
 | `RAGFUSE_API_AUTH_TOKEN` | Shared API token for `Authorization` or `X-API-Key` |
 | `RAGFUSE_API_RATE_LIMIT_ENABLED` | Enable in-process rate limiting |
+| `RAGFUSE_API_TRUST_PROXY_HEADERS` | Use `X-Forwarded-For` for rate limiting. Enable only behind a reverse proxy that sets it |
 | `RAGFUSE_API_RATE_LIMIT_REQUESTS` | Allowed requests in the configured window |
 | `RAGFUSE_API_RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window length |
 | `RAGFUSE_API_MAX_UPLOAD_SIZE_MB` | Per-file upload size limit |
 | `RAGFUSE_API_MAX_UPLOAD_FILES` | Max files per ingest request |
 | `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` | Comma-separated upload allowlist |
 
-**YAML (optional, coming soon):**
+**YAML (optional):** pass it with `--config ragfuse.yaml` on any CLI command.
 
 ```yaml
 embeddings:
@@ -332,9 +363,11 @@ For internet-facing deployments, enable these at minimum:
 
 1. `RAGFUSE_API_AUTH_ENABLED=true`
 2. Set a strong `RAGFUSE_API_AUTH_TOKEN`
-3. `RAGFUSE_API_RATE_LIMIT_ENABLED=true`
+3. `RAGFUSE_API_RATE_LIMIT_ENABLED=true`, and `RAGFUSE_API_TRUST_PROXY_HEADERS=true` only if a reverse proxy sets `X-Forwarded-For`
 4. Keep upload limits in place
 5. Terminate TLS in your reverse proxy or hosting platform
+
+To report a vulnerability, see [SECURITY.md](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/SECURITY.md).
 
 `.env` is fine for local development. In production, prefer secrets injected as environment variables by Docker, Kubernetes, systemd, Railway, Render, or your cloud platform.
 
@@ -350,6 +383,7 @@ For internet-facing deployments, enable these at minimum:
   llms/
     openai_llm.py            # OpenAI provider (incl. LM Studio via base URL)
     ollama_llm.py            # Ollama native provider
+    hf_local_llm.py          # Local Hugging Face (transformers) provider
   providers/
     registry.py              # Creates providers from config
   retrievers/
@@ -357,7 +391,7 @@ For internet-facing deployments, enable these at minimum:
     pinecone_store.py        # Pinecone vector store adapter
     weaviate_store.py        # Weaviate vector store adapter
   utils/
-    processors.py            # PDF/Text processors
+    processors.py            # Text, PDF and DOCX processors
   config.py                  # RAGConfig
   interfaces.py              # Provider ABCs
   models.py                  # Dataclasses & exceptions
@@ -386,10 +420,10 @@ You can restrict retrieval by metadata (e.g., source filename, chunk index).
 
 ```bash
 # key=value (repeatable)
-poetry run ragfuse ask "What is RAG?" --filter source=docs/sample.txt --filter chunk_index=0
+ragfuse ask "What is RAG?" --filter source=docs/sample.txt --filter chunk_index=0
 
 # JSON
-poetry run ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"}'
+ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"}'
 ```
 
 
@@ -398,8 +432,8 @@ poetry run ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"
 ## Roadmap
 
 - LLMs (APIs): Anthropic, Gemini, Mistral, Groq, Cohere
-- Local LLMs: HF Transformers, Ollama / vLLM
-- Dedupe on ingest, metadata filters, chain templates
+- Weaviate: move to the v4 Python client
+- Dedupe on ingest, chain templates
 - Streaming responses: Add streaming support in OpenAI provider (with callbacks)
 - Chroma optimization: Avoid double-embedding by delegating embedding fully to store
 
@@ -407,4 +441,4 @@ poetry run ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT — see [LICENSE](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/LICENSE).

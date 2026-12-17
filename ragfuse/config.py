@@ -9,9 +9,12 @@ from pydantic import BaseModel, Field, model_validator
 
 from .models import ConfigurationError, RetryConfig
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
-load_dotenv()
+# Read the `.env` of the project that uses RAGFuse (the working directory and
+# its parents), not one next to the installed package. Existing environment
+# variables always win.
+load_dotenv(find_dotenv(usecwd=True))
 
 
 
@@ -90,12 +93,16 @@ class ProcessingConfig(BaseModel):
 
 
 class APIConfig(BaseModel):
-    """REST server config (when you add FastAPI)."""
-    host: str = "0.0.0.0"
+    """REST server config (`ragfuse serve`)."""
+    # Only this machine by default. Set 0.0.0.0 (with auth enabled) to serve a network.
+    host: str = "127.0.0.1"
     port: int = 8000
     debug: bool = False
     auth_enabled: bool = False
     auth_token: Optional[str] = None
+    # Read the client address from X-Forwarded-For. Enable only behind a reverse
+    # proxy that sets that header; otherwise callers can spoof it.
+    trust_proxy_headers: bool = False
     rate_limit_enabled: bool = False
     rate_limit_requests: int = 60
     rate_limit_window_seconds: int = 60
@@ -312,6 +319,8 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
         api["auth_enabled"] = v.lower() in {"1", "true", "yes"}
     if v := get("API_AUTH_TOKEN"):
         api["auth_token"] = v
+    if v := get("API_TRUST_PROXY_HEADERS"):
+        api["trust_proxy_headers"] = v.lower() in {"1", "true", "yes"}
     if v := get("API_RATE_LIMIT_ENABLED"):
         api["rate_limit_enabled"] = v.lower() in {"1", "true", "yes"}
     if v := get("API_RATE_LIMIT_REQUESTS"):

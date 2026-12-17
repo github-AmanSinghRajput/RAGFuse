@@ -11,7 +11,7 @@ from .providers.registry import (
     create_vector_store,
     create_llm_provider,
 )
-from .utils.processors import TextProcessor, PDFProcessor, DocxProcessor
+from .utils.processors import TextProcessor, PDFProcessor, DocxProcessor, is_existing_file
 
 
 class RAGPipeline:
@@ -47,8 +47,8 @@ class RAGPipeline:
     # ------------- Ingestion -------------
 
     def _process_source(self, src: Union[str, Path]) -> List[Document]:
-        p = Path(src)
-        if p.exists():
+        if is_existing_file(src):
+            p = Path(src)
             if p.suffix.lower() == ".pdf":
                 return self.pdf_processor.process(p)
             elif p.suffix.lower() == ".docx":                      
@@ -61,9 +61,15 @@ class RAGPipeline:
         # treat as inline text
         return self.text_processor.process(str(src))
 
-    def add_documents(self, documents: List[Union[str, Path]]) -> Dict[str, Any]:
+    def add_documents(
+        self,
+        documents: List[Union[str, Path]],
+        source_names: Optional[Dict[str, str]] = None,
+    ) -> Dict[str, Any]:
         """
         Ingest a list of paths or raw text strings.
+        `source_names` maps a path to the name to record as its source, e.g. the
+        original file name of an upload saved under a temporary path.
         Returns a small report dict (counts, timings).
         """
         t0 = time.time()
@@ -71,7 +77,14 @@ class RAGPipeline:
     
         # 1) Process sources (files or inline text)
         for src in tqdm(documents, desc="Processing files"):
-            chunked_docs.extend(self._process_source(src))
+            docs = self._process_source(src)
+            name = (source_names or {}).get(str(src))
+            if name:
+                for d in docs:
+                    d.metadata["source"] = name
+                    if d.source is not None:
+                        d.source = name
+            chunked_docs.extend(docs)
     
         if not chunked_docs:
             return {"documents_ingested": 0, "chunks_indexed": 0, "elapsed_sec": 0.0}
@@ -143,7 +156,7 @@ class RAGPipeline:
             sources=retrieved,
             confidence_score=0.0,
             processing_time=round(time.time() - t0, 3),
-            metadata={"llm_model": llm_resp.model_name, "provider": "openai"},
+            metadata={"llm_model": llm_resp.model_name, "provider": self.config.llm.provider},
         )
 
     def delete_by_ids(self, ids: List[str]) -> None:

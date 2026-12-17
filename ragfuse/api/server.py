@@ -1,10 +1,12 @@
 from fastapi import FastAPI, UploadFile, Form, Query, File, HTTPException, Header, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+from typing import Any, Dict, List, Optional, Tuple
 import hmac
+import ipaddress
 import json
 import logging
+import re
 import time
 
 from ..config import RAGConfig
@@ -24,6 +26,12 @@ LOGGER.setLevel(logging.INFO)
 LOGGER.propagate = False
 
 _RATE_LIMIT_STATE: Dict[str, List[float]] = {}
+# Above this many tracked clients, clients idle for a full window are dropped.
+_RATE_LIMIT_MAX_CLIENTS = 1024
+_MAX_TOP_K = 50
+# Collection names end up in Chroma collection, Pinecone index and Weaviate
+# class names (and Weaviate GraphQL), so only a safe subset is accepted.
+_COLLECTION_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}")
 _UPLOAD_CHUNK_SIZE = 1024 * 1024
 _FILE_SIGNATURES: Dict[str, bytes] = {
     ".pdf": b"%PDF",
@@ -35,19 +43,71 @@ def _load_config():
     return RAGConfig.from_sources()
 
 
+def _same_directory(a: str, b: Optional[str]) -> bool:
+    if not b:
+        return False
+    try:
+        return Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def _apply_overrides(
+    base: RAGConfig,
+    collection: Optional[str] = None,
+    persist_dir: Optional[str] = None,
+) -> RAGConfig:
+    """
+    Callers may pick a collection, but never a directory on the server. A
+    `persist_dir` is accepted only when it names the directory the server is
+    already configured with (older clients send it on every request).
+    """
+    if collection is not None and not _COLLECTION_NAME.fullmatch(collection):
+        raise HTTPException(
+            status_code=400,
+            detail="Collection names may use letters, numbers, '-' and '_' (at most 63 characters).",
+        )
+    if persist_dir is not None and not _same_directory(
+        persist_dir, base.vector_store.persist_directory
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "persist_dir must match the server's configured directory. "
+                "Set RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY on the server to change it."
+            ),
+        )
+    if not collection:
+        return base
+    return RAGConfig.from_sources(dict_config={"vector_store": {"collection": collection}})
+
+
 def _load_config_with_overrides(
     collection: Optional[str] = None,
     persist_dir: Optional[str] = None,
 ) -> RAGConfig:
-    if not collection and not persist_dir:
-        return _load_config()
+    return _apply_overrides(_load_config(), collection, persist_dir)
 
-    overrides: Dict[str, Any] = {"vector_store": {}}
-    if collection:
-        overrides["vector_store"]["collection"] = collection
-    if persist_dir:
-        overrides["vector_store"]["persist_directory"] = persist_dir
-    return RAGConfig.from_sources(dict_config=overrides)
+
+def _prepare_request(
+    *,
+    endpoint: str,
+    request: Optional[Request],
+    authorization: Optional[str],
+    x_api_key: Optional[str],
+    collection: Optional[str] = None,
+    persist_dir: Optional[str] = None,
+) -> Tuple[RAGConfig, str]:
+    """Authorize against the server's own config first, then apply caller overrides."""
+    base = _load_config()
+    client_id = _authorize_request(
+        base,
+        endpoint=endpoint,
+        request=request,
+        authorization=authorization,
+        x_api_key=x_api_key,
+    )
+    return _apply_overrides(base, collection, persist_dir), client_id
 
 
 def _parse_filter_json(filters: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -71,14 +131,20 @@ def _log_event(level: str, event: str, **fields: Any) -> None:
     getattr(LOGGER, level)(json.dumps(payload, sort_keys=True, default=str))
 
 
-def _get_client_id(request: Optional[Request]) -> str:
+def _get_client_id(request: Optional[Request], trust_proxy_headers: bool = False) -> str:
     if request is None:
         return "unknown"
 
-    headers = getattr(request, "headers", {}) or {}
-    forwarded = headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    # X-Forwarded-For is set by the caller unless a proxy rewrites it, so it is
+    # only read when the server is configured to sit behind one. The proxy
+    # appends the address it saw, so the last entry is the one to trust.
+    if trust_proxy_headers:
+        headers = getattr(request, "headers", {}) or {}
+        forwarded = headers.get("x-forwarded-for")
+        if forwarded:
+            last = forwarded.split(",")[-1].strip()
+            if last:
+                return last
 
     client = getattr(request, "client", None)
     host = getattr(client, "host", None)
@@ -130,6 +196,14 @@ def _enforce_rate_limit(
 
     now = time.monotonic()
     window = cfg.api.rate_limit_window_seconds
+    if len(_RATE_LIMIT_STATE) > _RATE_LIMIT_MAX_CLIENTS:
+        idle = [
+            key
+            for key, stamps in _RATE_LIMIT_STATE.items()
+            if not stamps or now - stamps[-1] >= window
+        ]
+        for key in idle:
+            del _RATE_LIMIT_STATE[key]
     hits = _RATE_LIMIT_STATE.setdefault(client_id, [])
     hits[:] = [ts for ts in hits if now - ts < window]
     if len(hits) >= cfg.api.rate_limit_requests:
@@ -153,7 +227,11 @@ def _authorize_request(
     authorization: Optional[str],
     x_api_key: Optional[str],
 ) -> str:
-    client_id = _get_client_id(request)
+    client_id = _get_client_id(
+        request, trust_proxy_headers=bool(getattr(cfg.api, "trust_proxy_headers", False))
+    )
+    # Rate limit first, so failed token guesses are throttled too.
+    _enforce_rate_limit(cfg, endpoint=endpoint, client_id=client_id)
     _enforce_auth(
         cfg,
         endpoint=endpoint,
@@ -161,7 +239,6 @@ def _authorize_request(
         authorization=authorization,
         x_api_key=x_api_key,
     )
-    _enforce_rate_limit(cfg, endpoint=endpoint, client_id=client_id)
     return client_id
 
 
@@ -229,7 +306,7 @@ class PurgeRequest(BaseModel):
 
 class QueryRequest(BaseModel):
     question: str
-    top_k: int = 3
+    top_k: int = Field(3, ge=1, le=_MAX_TOP_K)
     collection: Optional[str] = None
     persist_dir: Optional[str] = None
     hybrid: bool = False
@@ -237,15 +314,13 @@ class QueryRequest(BaseModel):
 
 
 def _run_query(
+    cfg: RAGConfig,
     *,
     question: str,
     top_k: int,
-    collection: Optional[str],
-    persist_dir: Optional[str],
     hybrid: bool,
     filters: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    cfg = _load_config_with_overrides(collection=collection, persist_dir=persist_dir)
     pipe = RAGPipeline(cfg)
     resp = pipe.ask(question, k=top_k, hybrid=hybrid, filters=filters)
     return {
@@ -261,24 +336,25 @@ async def health() -> Dict[str, str]:
 
 @app.post("/ingest", summary="Ingest documents into the knowledge base")
 async def ingest_files(
-    files: List[UploadFile] = File(..., description="One or more .txt or .pdf files"),
+    request: Request,
+    files: List[UploadFile] = File(..., description="One or more .txt, .pdf or .docx files"),
     collection: Optional[str] = Form(None, description="Optional collection/namespace name."),
-    persist_dir: Optional[str] = Form(None, description="Optional Chroma persist directory (for local dev)."),
-    request: Optional[Request] = None,
+    persist_dir: Optional[str] = Form(None, description="Must match the server's configured Chroma directory."),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ):
-    cfg = _load_config_with_overrides(collection=collection, persist_dir=persist_dir)
-    client_id = _authorize_request(
-        cfg,
+    cfg, client_id = _prepare_request(
         endpoint="/ingest",
         request=request,
         authorization=authorization,
         x_api_key=x_api_key,
+        collection=collection,
+        persist_dir=persist_dir,
     )
     pipe = RAGPipeline(cfg)
 
     paths: List[str] = []
+    source_names: Dict[str, str] = {}
     temps: List[NamedTemporaryFile] = []
     try:
         if len(files) > cfg.api.max_upload_files:
@@ -287,9 +363,13 @@ async def ingest_files(
                 detail=f"Too many files. Limit is {cfg.api.max_upload_files}.",
             )
         for f in files:
-            paths.append(await _persist_upload(f, cfg, temps=temps))
+            path = await _persist_upload(f, cfg, temps=temps)
+            paths.append(path)
+            # Record the uploaded name (never a client-supplied directory)
+            # instead of the server's temporary path.
+            source_names[path] = Path(f.filename or "").name or Path(path).name
 
-        report = pipe.add_documents(paths)
+        report = pipe.add_documents(paths, source_names=source_names)
         _log_event(
             "info",
             "ingest_completed",
@@ -312,31 +392,30 @@ async def ingest_files(
 
 @app.get("/query", summary="Query the knowledge base")
 async def query_docs_get(
+    request: Request,
     question: str = Query(..., description="Your question in plain English."),
-    top_k: int = Query(3, description="Number of top matching chunks to retrieve."),
+    top_k: int = Query(3, ge=1, le=_MAX_TOP_K, description="Number of top matching chunks to retrieve."),
     collection: Optional[str] = Query(None, description="Optional collection/namespace name."),
-    persist_dir: Optional[str] = Query(None, description="Optional Chroma persist directory (for local dev)."),
+    persist_dir: Optional[str] = Query(None, description="Must match the server's configured Chroma directory."),
     hybrid: bool = Query(
         False, description="Use hybrid search when supported (e.g., Weaviate)."
     ),
     filters: Optional[str] = Query(None, description='JSON metadata filter, e.g. {"source": "docs/sample.txt"}'),
-    request: Optional[Request] = None,
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ):
-    cfg = _load_config_with_overrides(collection=collection, persist_dir=persist_dir)
-    client_id = _authorize_request(
-        cfg,
+    cfg, client_id = _prepare_request(
         endpoint="/query",
         request=request,
         authorization=authorization,
         x_api_key=x_api_key,
-    )
-    out = _run_query(
-        question=question,
-        top_k=top_k,
         collection=collection,
         persist_dir=persist_dir,
+    )
+    out = _run_query(
+        cfg,
+        question=question,
+        top_k=top_k,
         hybrid=hybrid,
         filters=_parse_filter_json(filters),
     )
@@ -356,23 +435,22 @@ async def query_docs_get(
 @app.post("/query", summary="Query the knowledge base")
 async def query_docs_post(
     req: QueryRequest,
-    request: Optional[Request] = None,
+    request: Request,
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ):
-    cfg = _load_config_with_overrides(collection=req.collection, persist_dir=req.persist_dir)
-    client_id = _authorize_request(
-        cfg,
+    cfg, client_id = _prepare_request(
         endpoint="/query",
         request=request,
         authorization=authorization,
         x_api_key=x_api_key,
-    )
-    out = _run_query(
-        question=req.question,
-        top_k=req.top_k,
         collection=req.collection,
         persist_dir=req.persist_dir,
+    )
+    out = _run_query(
+        cfg,
+        question=req.question,
+        top_k=req.top_k,
         hybrid=req.hybrid,
         filters=req.filters,
     )
@@ -392,19 +470,19 @@ async def query_docs_post(
 @app.post("/delete")
 async def delete_items(
     req: DeleteRequest,
+    request: Request,
     collection: Optional[str] = Query(None, description="Optional collection/namespace name."),
-    persist_dir: Optional[str] = Query(None, description="Optional Chroma persist directory."),
-    request: Optional[Request] = None,
+    persist_dir: Optional[str] = Query(None, description="Must match the server's configured Chroma directory."),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ):
-    cfg = _load_config_with_overrides(collection=collection, persist_dir=persist_dir)
-    client_id = _authorize_request(
-        cfg,
+    cfg, client_id = _prepare_request(
         endpoint="/delete",
         request=request,
         authorization=authorization,
         x_api_key=x_api_key,
+        collection=collection,
+        persist_dir=persist_dir,
     )
     pipe = RAGPipeline(cfg)
     pipe.delete_by_ids(req.ids)
@@ -422,22 +500,22 @@ async def delete_items(
 @app.post("/purge")
 async def purge(
     req: PurgeRequest,
+    request: Request,
     collection: Optional[str] = Query(None, description="Optional collection/namespace name."),
-    persist_dir: Optional[str] = Query(None, description="Optional Chroma persist directory."),
-    request: Optional[Request] = None,
+    persist_dir: Optional[str] = Query(None, description="Must match the server's configured Chroma directory."),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ):
-    if not req.confirm:
-        return JSONResponse({"error": "Set confirm=true to purge"}, status_code=400)
-    cfg = _load_config_with_overrides(collection=collection, persist_dir=persist_dir)
-    client_id = _authorize_request(
-        cfg,
+    cfg, client_id = _prepare_request(
         endpoint="/purge",
         request=request,
         authorization=authorization,
         x_api_key=x_api_key,
+        collection=collection,
+        persist_dir=persist_dir,
     )
+    if not req.confirm:
+        return JSONResponse({"error": "Set confirm=true to purge"}, status_code=400)
     pipe = RAGPipeline(cfg)
     pipe.purge_vector_store()
     _log_event(
@@ -450,11 +528,32 @@ async def purge(
     return {"purged": True}
 
 
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def run(config: Optional[RAGConfig] = None) -> None:
     import uvicorn
 
     cfg = config or _load_config()
-    uvicorn.run(app, host=cfg.api.host, port=cfg.api.port)
+    host = cfg.api.host
+    if not getattr(cfg.api, "auth_enabled", False) and not _is_loopback(host):
+        _log_event(
+            "warning",
+            "api_exposed_without_auth",
+            host=host,
+            hint=(
+                "Anyone who can reach this address can ingest, delete and purge. "
+                "Set RAGFUSE_API_AUTH_ENABLED=true and RAGFUSE_API_AUTH_TOKEN, "
+                "or listen on 127.0.0.1."
+            ),
+        )
+    uvicorn.run(app, host=host, port=cfg.api.port)
 
 
 if __name__ == "__main__":

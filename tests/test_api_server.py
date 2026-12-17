@@ -55,6 +55,21 @@ class _FakeUploadFile:
         return self._chunks.pop(0)
 
 
+_REPLACED_MODULES = ("fastapi", "fastapi.responses", "ragfuse.pipeline", "ragfuse.api.server", "uvicorn")
+
+
+@pytest.fixture(autouse=True)
+def _restore_real_modules():
+    """These tests load the server against fake modules; put the real ones back after."""
+    saved = {name: sys.modules.get(name) for name in _REPLACED_MODULES}
+    yield
+    for name, module in saved.items():
+        if module is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = module
+
+
 def _load_server_module():
     fastapi_mod = types.ModuleType("fastapi")
     fastapi_mod.FastAPI = _FakeFastAPI
@@ -110,7 +125,7 @@ def test_query_post_applies_overrides_and_filters(monkeypatch):
                 rate_limit_requests=60,
                 rate_limit_window_seconds=60,
             ),
-            vector_store=SimpleNamespace(collection="demo"),
+            vector_store=SimpleNamespace(collection="demo", persist_directory="./db"),
         )
 
     class _FakePipeline:
@@ -144,12 +159,9 @@ def test_query_post_applies_overrides_and_filters(monkeypatch):
     out = asyncio.run(server.query_docs_post(req, request=_FakeRequest()))
 
     assert out == {"answer": "stub-answer", "sources": ["docs/sample.txt"]}
-    assert captured["dict_config"] == {
-        "vector_store": {
-            "collection": "demo",
-            "persist_directory": "./db",
-        }
-    }
+    # "./db" is the directory the server is already configured with, so the
+    # request is accepted without overriding it.
+    assert captured["dict_config"] == {"vector_store": {"collection": "demo"}}
     assert captured["ask"]["question"] == "What is RAGFuse?"
     assert captured["ask"]["k"] == 4
     assert captured["ask"]["hybrid"] is True

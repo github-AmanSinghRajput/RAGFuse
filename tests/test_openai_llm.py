@@ -1,88 +1,74 @@
 # tests/test_openai_llm.py
-import sys, types
-from typing import List
+from types import SimpleNamespace
 
-# ---- stub the optional dep BEFORE importing our code ----
-openai_stub = types.ModuleType("openai")
+import pytest
 
-class _StubOpenAI:
-    def __init__(self, *args, **kwargs):
-        class _Completions:
-            @staticmethod
-            def create(model, messages, temperature, max_tokens):
-                class _Msg: pass
-                class _Choice: pass
-                class _Usage: pass
-                class _Resp: pass
+import ragfuse.llms.openai_llm as openai_llm
+from ragfuse.llms.openai_llm import OpenAILLM
+from ragfuse.models import Document, LLMError
 
-                _msg = _Msg()
-                _msg.content = "Hello from fake model!"
 
-                _choice = _Choice()
-                _choice.message = _msg
-                _choice.finish_reason = "stop"
+class _FakeCompletions:
+    def __init__(self, reply: str):
+        self.reply = reply
+        self.params = None
 
-                _usage = _Usage()
-                _usage.total_tokens = 42
-
-                r = _Resp()
-                r.choices = [_choice]
-                r.model = model
-                r.usage = _usage
-                return r
-
-        class _Chat:
-            def __init__(self):
-                self.completions = _Completions()
-
-        self.chat = _Chat()
-
-openai_stub.OpenAI = _StubOpenAI
-sys.modules["openai"] = openai_stub
-# ---------------------------------------------------------
-
-from ragfuse.llms.openai_llm import OpenAILLM  # now safe to import
-
-class _FakeChatCompletion:
-    def __init__(self, text: str, model_name: str = "gpt-4o"):
-        self._text = text
-        self.model = model_name
-
-    def create(self, *args, **kwargs):
-        class _Choice:
-            def __init__(self, content):
-                self.message = types.SimpleNamespace(content=content)
-        class _Usage:
-            def __init__(self):
-                self.prompt_tokens = 42
-                self.completion_tokens = 10
-                self.total_tokens = 52
-        return types.SimpleNamespace(
-            choices=[_Choice(self._text)],
-            model=self.model,
-            usage=_Usage(),
+    def create(self, **params):
+        self.params = params
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content=self.reply),
+                    finish_reason="stop",
+                )
+            ],
+            usage=SimpleNamespace(total_tokens=52),
         )
 
-class _FakeClient:
-    def __init__(self, reply_text: str, model_name: str = "gpt-4o"):
-        self.chat = types.SimpleNamespace(completions=_FakeChatCompletion(reply_text, model_name))
 
-def test_openai_prompt_assembly(monkeypatch):
+def _llm_with_fake_client(reply: str = "Hello from fake model!"):
     llm = OpenAILLM(model="gpt-4o", temperature=0.1, api_key="sk-test")
+    completions = _FakeCompletions(reply)
+    llm.client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    return llm, completions
 
-    # swap network client with fake
-    # llm._client = _FakeClient("Hello from fake model!", "gpt-4o")  # type: ignore[attr-defined]
 
-    class _Doc:
-        def __init__(self, content, metadata=None):
-            self.content = content
-            self.metadata = metadata or {}
-
-    docs: List[_Doc] = [
-        _Doc("Chunk A about RAG", {"source": "a.txt"}),
-        _Doc("Chunk B about pipelines", {"source": "b.txt"}),
+def test_openai_prompt_assembly():
+    llm, completions = _llm_with_fake_client()
+    docs = [
+        Document("Chunk A about RAG", {"source": "a.txt"}),
+        Document("Chunk B about pipelines", {"source": "b.txt"}),
     ]
 
     out = llm.generate_response("What is RAG?", docs)
-    assert out.text == "OK"
+
+    assert out.text == "Hello from fake model!"
     assert out.model_name == "gpt-4o"
+    assert out.tokens_used == 52
+    user_message = completions.params["messages"][1]["content"]
+    assert "[Doc 1 — a.txt]\nChunk A about RAG" in user_message
+    assert "[Doc 2 — b.txt]\nChunk B about pipelines" in user_message
+    assert user_message.endswith("Question: What is RAG?")
+    assert completions.params["temperature"] == 0.1
+
+
+def test_openai_never_invents_an_answer_when_the_client_cannot_chat():
+    llm = OpenAILLM(model="gpt-4o", api_key="sk-test")
+    llm.client = SimpleNamespace()
+
+    with pytest.raises(LLMError):
+        llm.generate_response("What is RAG?", [])
+
+
+def test_openai_uses_custom_base_url(monkeypatch):
+    captured = {}
+
+    class _CapturingOpenAI:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(openai_llm, "OpenAI", _CapturingOpenAI)
+
+    OpenAILLM(api_key="x", model="qwen2.5-7b-instruct", base_url="http://lmstudio.local:1234/v1")
+
+    assert captured == {"api_key": "x", "base_url": "http://lmstudio.local:1234/v1"}

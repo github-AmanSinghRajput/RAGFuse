@@ -31,7 +31,7 @@ def _sanitize_metadata(meta: Dict[str, Any]) -> Dict[str, Any]:
 class PineconeStore(VectorStore):
     """
     Minimal Pinecone adapter that matches RAGFuse's VectorStore interface.
-    - Uses Pinecone v3 client
+    - Uses the `pinecone` client (v5 and later)
     - Stores the original text in metadata under key 'text'
     - Returns (Document, score) tuples for similarity_search
     """
@@ -66,7 +66,7 @@ class PineconeStore(VectorStore):
         self.region = region
 
         # Ensure index exists
-        existing = {i["name"] for i in self.pc.list_indexes()}
+        existing = set(self.pc.list_indexes().names())
         if self.index_name not in existing:
             self.pc.create_index(
                 name=self.index_name,

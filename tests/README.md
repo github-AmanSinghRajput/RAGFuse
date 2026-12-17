@@ -1,28 +1,21 @@
 # Tests
 
-This directory contains the test suite for RAGFuse.
-
-## Running Tests
-
 ```bash
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov=ragfuse
-
-# Run specific test module
-pytest tests/test_embeddings.py
+poetry run pytest          # or: pytest, after pip install -e ".[api,dev]"
 ```
 
-## Test Structure
+No network or API keys are needed, and your `.env` is ignored (see `conftest.py`).
 
-- `test_embeddings.py` - Tests for embedding functionality
-- `test_retrievers.py` - Tests for retrieval components
-- `test_chains.py` - Tests for processing chains
-- `test_api.py` - Tests for API endpoints
-- `test_utils.py` - Tests for utility functions
-
-## Writing Tests
-
-Follow pytest conventions and include both unit and integration tests.
+| File | Covers |
+|---|---|
+| `test_api_security.py` | REST API through the real FastAPI app: folder and collection rules, `top_k` limits, rate limiting and `X-Forwarded-For`, upload names |
+| `test_api_server.py` | Endpoint handlers, auth, upload checks |
+| `test_chroma_integration.py` | `ChromaStore` against a real on-disk Chroma database |
+| `test_chroma_store.py` | `ChromaStore` wiring with a fake backend |
+| `test_cli.py` | `delete` and `purge` commands |
+| `test_config.py` | Config precedence (dict > YAML > env) |
+| `test_hf_local_llm.py` | Local Hugging Face provider on CPU, CUDA and Apple Silicon (faked torch/transformers) |
+| `test_ollama_llm.py` | Ollama request and response mapping |
+| `test_openai_llm.py` | OpenAI prompt assembly, base URL, no invented answers |
+| `test_packaging.py` | Installs without extras, `.env` lookup, safe API defaults |
+| `test_pipeline.py` | Ingest and ask flow, long inline text, source names |
