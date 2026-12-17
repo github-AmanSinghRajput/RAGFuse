@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Union
 from tqdm import tqdm
 from .config import RAGConfig
+from .filters import normalize
 from .models import Document, RAGResponse, ConfigurationError
 from .providers.registry import (
     create_embedding_provider,
@@ -115,7 +116,7 @@ class RAGPipeline:
         k = k or self.config.processing.max_documents_per_query
         q_emb = self.embedding_provider.embed_query(query)
         # Hybrid: only attach raw query for stores that explicitly support it (e.g., Weaviate)
-        eff_filters = dict(filters or {})
+        eff_filters = dict(normalize(filters) or {})
         if hybrid and getattr(self.vector_store, "supports_hybrid", False):
             eff_filters["query_text"] = query
         elif hybrid:

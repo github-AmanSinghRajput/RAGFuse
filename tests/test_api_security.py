@@ -178,3 +178,14 @@ def test_failed_token_guesses_count_toward_the_rate_limit(server, monkeypatch):
     ]
 
     assert guesses == [401, 401, 429]
+
+
+def test_bad_filter_returns_400(server):
+    client = _client(server)
+
+    post = client.post("/query", json={"question": "q", "filters": {"a": {"$regex": "x"}}})
+    get = client.get("/query", params={"question": "q", "filters": '{"a": {"$regex": "x"}}'})
+
+    assert post.status_code == 400 and "$regex" in post.json()["detail"]
+    assert get.status_code == 400 and "$regex" in get.json()["detail"]
+    assert _FakePipeline.created == []

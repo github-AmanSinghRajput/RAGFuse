@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from pinecone import Pinecone, ServerlessSpec
 
 from ..interfaces import VectorStore
+from ..filters import normalize
 from ..models import Document, VectorStoreError
 
 
@@ -128,7 +129,7 @@ class PineconeStore(VectorStore):
                 include_metadata=True,
                 include_values=False,  # explicit, saves payload
                 namespace=self.namespace,
-                filter=filters or None,
+                filter=normalize(filters),
             )
         except Exception as e:
             raise VectorStoreError(f"Pinecone query failed: {e}") from e

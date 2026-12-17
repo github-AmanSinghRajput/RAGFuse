@@ -66,3 +66,22 @@ def test_delete_and_clear(store):
     # The store stays usable after a purge.
     _add(store)
     assert store.get_collection_stats()["count"] == 3
+
+
+def test_two_key_filter_matches_one_chunk(store):
+    # The README's `--filter source=... --filter chunk_index=0` builds a dict
+    # with two keys; Chroma only accepts one key unless they sit under $and.
+    docs = [
+        Document("alpha one", {"source": "a.txt", "chunk_index": 0}, doc_id="a0"),
+        Document("alpha two", {"source": "a.txt", "chunk_index": 1}, doc_id="a1"),
+        Document("beta one", {"source": "b.txt", "chunk_index": 0}, doc_id="b0"),
+    ]
+    store.add_documents(docs, embeddings=[[0.0]] * len(docs))
+
+    hits = store.similarity_search(
+        _CharEmbeddings().embed_query("alpha"),
+        k=10,
+        filters={"source": "a.txt", "chunk_index": 0},
+    )
+
+    assert [d.content for d, _ in hits] == ["alpha one"]

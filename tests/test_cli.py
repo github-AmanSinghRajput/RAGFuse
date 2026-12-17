@@ -47,3 +47,28 @@ def test_purge_refuses_without_yes():
 
     assert result.exit_code == 1
     assert _FakePipeline.calls == []
+
+
+def _all_output(result):
+    text = result.output
+    try:
+        text += result.stderr
+    except (ValueError, AttributeError):
+        pass
+    return text
+
+
+@pytest.mark.parametrize(
+    "args, mentions",
+    [
+        (["ask", "q", "--filter-json", '{"a": {"$regex": "x"}}'], "$regex"),
+        (["ask", "q", "--filter-json", "not json"], "JSON"),
+        (["ask", "q", "--filter-json", '["a"]'], "JSON object"),
+    ],
+)
+def test_bad_filter_exits_2_with_message(args, mentions):
+    result = CliRunner().invoke(cli.app, args)
+
+    assert result.exit_code == 2, _all_output(result)
+    assert mentions in _all_output(result)
+    assert _FakePipeline.configs == []  # rejected before loading any model

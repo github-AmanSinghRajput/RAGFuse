@@ -7,6 +7,7 @@ from typing import Any, Dict, Optional, List
 from pathlib import Path
 
 from .config import RAGConfig
+from .filters import FilterError, normalize
 from .pipeline import RAGPipeline
 
 app = typer.Typer(help="RAGFuse CLI — ingest docs and ask questions over them.")
@@ -97,15 +98,27 @@ def ask(
     """
     Ask a question against the knowledge base.
     """
+    # Check the filter before loading any model, so a typo fails fast.
+    try:
+        filters: Dict[str, Any] = _parse_kv_filters(filter_kv) if filter_kv else {}
+        if filter_json:
+            extra = json.loads(filter_json)
+            if not isinstance(extra, dict):
+                raise FilterError(
+                    "--filter-json must be a JSON object, for example '{\"source\": \"a.txt\"}'."
+                )
+            filters.update(extra)
+        where = normalize(filters or None)
+    except json.JSONDecodeError as exc:
+        typer.echo(f"--filter-json is not valid JSON: {exc.msg}", err=True)
+        raise typer.Exit(code=2)
+    except FilterError as exc:
+        typer.echo(f"Invalid filter: {exc}", err=True)
+        raise typer.Exit(code=2)
+
     cfg = build_config(config, collection, persist_dir)
     pipe = RAGPipeline(cfg)
-    filters = {}
-    if filter_kv:
-        filters.update(_parse_kv_filters(filter_kv))
-    if filter_json:
-        filters.update(json.loads(filter_json))
-
-    resp = pipe.ask(question, k=k, hybrid=hybrid, filters=filters or None)
+    resp = pipe.ask(question, k=k, hybrid=hybrid, filters=where)
     typer.echo("\nAnswer:\n" + resp.answer + "\n")
     typer.echo("Sources:")
     for i, s in enumerate(resp.sources, 1):

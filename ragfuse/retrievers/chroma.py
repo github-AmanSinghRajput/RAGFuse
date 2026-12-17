@@ -9,6 +9,7 @@ from langchain_core.documents import Document as LCDocument
 from langchain_core.embeddings import Embeddings
 
 from ..interfaces import VectorStore
+from ..filters import normalize
 from ..models import Document, VectorStoreError
 
 def _to_lc(doc: Document) -> LCDocument:
@@ -58,11 +59,12 @@ class ChromaStore(VectorStore):
         k: int = 5,
         filters: Optional[Dict[str, Any]] = None,
     ) -> List[Tuple[Document, float]]:
+        where = normalize(filters)  # Chroma needs several keys under $and
         try:
             results = self.db.similarity_search_by_vector(
                 embedding=query_embedding,
                 k=k,
-                filter=filters,  # maps to Chroma's `where`
+                filter=where,  # maps to Chroma's `where`
             )
             return [_from_lc(r, None) for r in results]
         except Exception as e:

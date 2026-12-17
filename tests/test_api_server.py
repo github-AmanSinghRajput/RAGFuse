@@ -165,7 +165,7 @@ def test_query_post_applies_overrides_and_filters(monkeypatch):
     assert captured["ask"]["question"] == "What is RAGFuse?"
     assert captured["ask"]["k"] == 4
     assert captured["ask"]["hybrid"] is True
-    assert captured["ask"]["filters"] == {"source": "docs/sample.txt"}
+    assert captured["ask"]["filters"] == {"source": {"$eq": "docs/sample.txt"}}
 
 
 def test_query_get_rejects_invalid_filter_json():

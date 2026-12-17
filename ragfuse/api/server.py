@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from ..pipeline import RAGPipeline
+from ..filters import FilterError, normalize
 from .. import __version__
 
 app = FastAPI(title="RAGFuse API")
@@ -321,8 +322,12 @@ def _run_query(
     hybrid: bool,
     filters: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
+    try:
+        where = normalize(filters)
+    except FilterError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid filter: {exc}") from exc
     pipe = RAGPipeline(cfg)
-    resp = pipe.ask(question, k=top_k, hybrid=hybrid, filters=filters)
+    resp = pipe.ask(question, k=top_k, hybrid=hybrid, filters=where)
     return {
         "answer": resp.answer,
         "sources": [s.metadata.get("source") for s in resp.sources],

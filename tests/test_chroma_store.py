@@ -19,8 +19,9 @@ class _FakeChroma:
     def similarity_search_by_vector(self, embedding, k=5, filter=None):
         # record what was asked for assertions
         self.last_query = {"embedding": embedding, "k": k, "filter": filter}
-        # simple filter by metadata.source
-        out = [d for d in self._docs if not filter or d.metadata.get("source") == filter.get("source")]
+        # simple filter by metadata.source (stores receive the normalized {"$eq": ...} form)
+        wanted = (filter or {}).get("source", {}).get("$eq")
+        out = [d for d in self._docs if not filter or d.metadata.get("source") == wanted]
         return out[:k]
 
     # optional, some code calls persist()
@@ -58,5 +59,5 @@ def test_chroma_add_and_search(monkeypatch, tmp_path):
     assert d0.content == "doc1"
 
     backend = store.db  # our _FakeChroma
-    assert backend.last_query["filter"] == {"source": "s.txt"}
+    assert backend.last_query["filter"] == {"source": {"$eq": "s.txt"}}
     assert backend.last_query["k"] == 2
