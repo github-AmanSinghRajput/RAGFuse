@@ -16,7 +16,7 @@ pip install ragfuse-ai
 
 ## Features
 
-- 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone and Weaviate vector stores; OpenAI, LM Studio, Ollama and local Hugging Face LLMs.
+- 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone and Weaviate vector stores; OpenAI, Claude (Anthropic), LM Studio, Ollama and local Hugging Face LLMs.
 - 🧱 **Simple pipeline**: `RAGPipeline.add_documents()` → `RAGPipeline.ask()`.
 - 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
 - ⚙️ **Config-first**: Environment variables, YAML, or explicit Python overrides drive providers and options.
@@ -43,6 +43,7 @@ Add extras for what you use:
 | `pinecone` | Pinecone vector store | `pip install "ragfuse-ai[pinecone]"` |
 | `weaviate` | Weaviate vector store | `pip install "ragfuse-ai[weaviate]"` |
 | `hf-local` | Local Hugging Face LLM on GPU / Apple Silicon | `pip install "ragfuse-ai[hf-local]"` |
+| `anthropic` | Claude as the LLM ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-anthropic.md)) | `pip install "ragfuse-ai[anthropic]"` |
 
 Combine them: `pip install "ragfuse-ai[api,pinecone]"`.
 
@@ -300,6 +301,10 @@ Common vars:
 | `RAGFUSE_LLM_PROVIDER` | e.g., `openai` |
 | `RAGFUSE_LLM_MODEL` | e.g., `gpt-4o` |
 | `RAGFUSE_LLM_API_BASE_URL` | Base URL for OpenAI-compatible servers (LM Studio/vLLM) |
+| **Claude (Anthropic)** | [setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-anthropic.md) |
+| `RAGFUSE_LLM_PROVIDER` | `anthropic` |
+| `ANTHROPIC_API_KEY` | Claude Console key (or `RAGFUSE_LLM_API_KEY_ANTHROPIC`, or sign in with `ant auth login`) |
+| `RAGFUSE_LLM_MODEL` | default `claude-opus-5-5` |
 | `RAGFUSE_VECTOR_STORE_PROVIDER` | `chroma` \| `pinecone` \| `weaviate` |
 | `RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY` | Chroma persistence folder (e.g., `./chroma_db`) |
 | `RAGFUSE_EMBEDDINGS_MODEL` | HF sentence-transformer model (default `all-MiniLM-L6-v2`) |
@@ -432,7 +437,7 @@ ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"}'
 
 ## Roadmap
 
-- LLMs (APIs): Anthropic, Gemini, Mistral, Groq, Cohere
+- LLMs (APIs): Gemini, Mistral, Groq, Cohere
 - Chain templates
 - Streaming responses: Add streaming support in OpenAI provider (with callbacks)
 - Chroma optimization: Avoid double-embedding by delegating embedding fully to store

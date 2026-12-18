@@ -128,8 +128,21 @@ def create_llm_provider(cfg: RAGConfig) -> LLMProvider:
             dtype=cfg.llm.dtype,
             trust_remote_code=cfg.llm.trust_remote_code,
         )
-    # (Future) elif provider == "anthropic": return AnthropicLLM(...)
-    # (Future) elif provider == "gemini": return GeminiLLM(...)
-    # (Future) elif provider == "huggingface_local": return HFLocalLLM(...)
-    # (Future) elif provider == "ollama": return OllamaLLM(...)
+    if provider == "anthropic":
+        try:
+            from ..llms.anthropic_llm import AnthropicLLM
+        except ModuleNotFoundError as exc:
+            raise _missing_extra("Anthropic", "anthropic", exc) from exc
+        return AnthropicLLM(
+            api_key=cfg.llm.api_key_anthropic,
+            # The shared defaults (gpt-4o, 1000 tokens) are not Claude's.
+            model=_explicit(cfg.llm, "model"),
+            max_tokens=_explicit(cfg.llm, "max_tokens"),
+            base_url=cfg.llm.api_base_url,
+        )
     raise ConfigurationError(f"Unsupported LLM provider: {provider}")
+
+
+def _explicit(section: Any, name: str) -> Any:
+    """A setting's value if the user set it, else None (so the provider picks its own default)."""
+    return getattr(section, name) if name in section.model_fields_set else None

@@ -1,0 +1,108 @@
+# ragfuse/llms/anthropic_llm.py
+"""
+Anthropic (Claude) LLM provider, on the official `anthropic` SDK.
+
+Install with ``pip install "ragfuse-ai[anthropic]"`` and set
+``RAGFUSE_LLM_PROVIDER=anthropic``. Credentials come from
+``RAGFUSE_LLM_API_KEY_ANTHROPIC``, ``ANTHROPIC_API_KEY``, or an
+``ant auth login`` sign-in, which the SDK finds on its own.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+import anthropic
+
+from ..interfaces import LLMProvider
+from ..models import Document, LLMError, LLMResponse
+from .prompting import DEFAULT_SYSTEM_PROMPT, context_message
+
+DEFAULT_MODEL = "claude-opus-5-5"
+# Current Claude models think before they answer, and thinking counts toward max_tokens.
+DEFAULT_MAX_TOKENS = 16000
+# On a policy decline, the API retries on a fallback model in the same call.
+# Models without a fallback simply run alone.
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
+class AnthropicLLM(LLMProvider):
+    """
+    Claude as the answering model.
+
+    ``temperature`` is accepted for interface parity and never sent: current
+    Claude models don't take sampling settings. To trade depth for speed, pass
+    ``extra_params={"output_config": {"effort": "low"}}``.
+    """
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        base_url: Optional[str] = None,
+        refusal_fallbacks: bool = True,
+    ) -> None:
+        self.model = model or DEFAULT_MODEL
+        self.max_tokens = int(max_tokens or DEFAULT_MAX_TOKENS)
+        # Server-side fallbacks are a feature of Anthropic's own API, not of gateways.
+        self.refusal_fallbacks = refusal_fallbacks and not base_url
+        options: Dict[str, Any] = {}
+        if api_key:
+            options["api_key"] = api_key
+        if base_url:
+            options["base_url"] = base_url
+        self.client = anthropic.Anthropic(**options)
+
+    def generate_response(
+        self,
+        query: str,
+        context_documents: List[Document],
+        *,
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,  # not sent; see the class docstring
+        max_tokens: Optional[int] = None,
+        streaming: bool = False,  # the full answer is returned either way
+        extra_params: Optional[Dict[str, Any]] = None,
+    ) -> LLMResponse:
+        params: Dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": int(max_tokens) if max_tokens is not None else self.max_tokens,
+            "system": system_prompt or DEFAULT_SYSTEM_PROMPT,
+            "messages": [{"role": "user", "content": context_message(query, context_documents)}],
+        }
+        params.update(extra_params or {})
+        try:
+            if self.refusal_fallbacks:
+                resp = self.client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **params)
+            else:
+                resp = self.client.messages.create(**params)
+        except Exception as e:
+            raise LLMError(
+                f"Anthropic request failed: {e}. Check RAGFUSE_LLM_API_KEY_ANTHROPIC or "
+                "ANTHROPIC_API_KEY (or sign in with `ant auth login`) and RAGFUSE_LLM_MODEL."
+            ) from e
+
+        if resp.stop_reason == "refusal":
+            details = getattr(resp, "stop_details", None)
+            category = getattr(details, "category", None) or "unspecified"
+            raise LLMError(f"Claude declined to answer (category: {category}).")
+
+        text = "".join(block.text for block in resp.content if getattr(block, "type", None) == "text")
+        if resp.stop_reason == "max_tokens" and not text:
+            raise LLMError(
+                f"Claude used all {params['max_tokens']} output tokens before answering. "
+                "Raise RAGFUSE_LLM_MAX_TOKENS (16000 works well)."
+            )
+
+        usage = resp.usage
+        return LLMResponse(
+            text=text,
+            tokens_used=int(usage.input_tokens or 0) + int(usage.output_tokens or 0),
+            model_name=getattr(resp, "model", None) or self.model,
+            finish_reason=str(resp.stop_reason),
+            metadata={
+                "provider": "anthropic",
+                "usage": {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens},
+                "request_id": getattr(resp, "_request_id", None),
+            },
+        )

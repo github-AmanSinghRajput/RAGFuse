@@ -8,6 +8,7 @@ All notable changes to this project will be documented here.
 - One filter language for every store: `$eq $ne $gt $gte $lt $lte $in $nin $and $or`, Mongo style. Several top-level keys mean AND. The 1.0 shapes (`{"source": "a.txt"}`, `{"source": {"in": [...]}}`) still work.
 - Hybrid search balance: `alpha` (0 = keywords only, 1 = meaning only) in `RAGPipeline.ask(alpha=...)`, `ragfuse ask --alpha`, and the REST API (`alpha` on POST and GET `/query`). Giving `alpha` turns hybrid search on by itself; `--hybrid` alone uses the default balance, `RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA` (0.5). Stores without hybrid search (Chroma, Pinecone) ignore both, as in 1.0.
 - Weaviate settings: `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_HOST`, `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_PORT` (default 50051), `RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA`.
+- Claude as the LLM ([#2](https://github.com/github-AmanSinghRajput/RAGFuse/issues/2)): `RAGFUSE_LLM_PROVIDER=anthropic`, installed with `pip install "ragfuse-ai[anthropic]"`. Uses the official `anthropic` SDK, defaults to `claude-opus-5-5` with 16000 output tokens, reads `ANTHROPIC_API_KEY`, `RAGFUSE_LLM_API_KEY_ANTHROPIC` or an `ant auth login` sign-in, and reports refusals and cut-off answers as clear errors. See `docs/providers/llm-anthropic.md`.
 - `RAGPipeline` is a context manager (`with RAGPipeline(cfg) as pipe:`) and has `close()`.
 
 ### Changed

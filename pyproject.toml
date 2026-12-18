@@ -77,6 +77,8 @@ weaviate = [
 ]
 # Local text generation with `llm.provider = huggingface_local`
 hf-local = ["accelerate>=1.0"]
+# Claude with `llm.provider = anthropic`
+anthropic = ["anthropic>=2.22,<3"]
 dev = [
     "pytest>=9.0",
     "httpx>=0.28",

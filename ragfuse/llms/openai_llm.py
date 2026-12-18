@@ -7,6 +7,7 @@ from openai import OpenAI
 
 from ..interfaces import LLMProvider
 from ..models import Document, LLMResponse, LLMError
+from .prompting import DEFAULT_SYSTEM_PROMPT, context_message
 
 
 class OpenAILLM(LLMProvider):
@@ -41,29 +42,10 @@ class OpenAILLM(LLMProvider):
         context_documents: List[Document],
         system_prompt: Optional[str],
     ):
-        # assemble a compact, source-cited prompt
-        context_blocks = []
-        for i, d in enumerate(context_documents, 1):
-            src = d.metadata.get("source") if d.metadata else None
-            header = f"[Doc {i}{f' — {src}' if src else ''}]"
-            context_blocks.append(f"{header}\n{d.content}")
-        context_text = (
-            "\n\n".join(context_blocks).strip() or "No relevant context found."
-        )
-
-        system = system_prompt or (
-            "You are a helpful assistant that answers the question ONLY using the provided context. "
-            "If the context is insufficient, say you don't have enough information. Include brief citations like [Doc 1], [Doc 2] when relevant."
-        )
-
-        messages = [
-            {"role": "system", "content": system},
-            {
-                "role": "user",
-                "content": f"Context:\n{context_text}\n\nQuestion: {query}",
-            },
+        return [
+            {"role": "system", "content": system_prompt or DEFAULT_SYSTEM_PROMPT},
+            {"role": "user", "content": context_message(query, context_documents)},
         ]
-        return messages
 
     def generate_response(
         self,

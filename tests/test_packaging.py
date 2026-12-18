@@ -99,3 +99,15 @@ def test_old_weaviate_client_gets_an_upgrade_hint(monkeypatch):
 
     assert "weaviate-client 4" in str(err.value)
     assert 'pip install -U "ragfuse-ai[weaviate]"' in str(err.value)
+
+
+@pytest.mark.parametrize("provider,module", [("anthropic", "anthropic")])
+def test_missing_llm_extra_names_the_pip_install(monkeypatch, provider, module):
+    from ragfuse.providers import registry
+
+    monkeypatch.setitem(sys.modules, module, None)
+    monkeypatch.delitem(sys.modules, f"ragfuse.llms.{provider}_llm", raising=False)
+    cfg = RAGConfig(llm={"provider": provider})
+
+    with pytest.raises(ConfigurationError, match=rf'pip install "ragfuse-ai\[{provider}\]"'):
+        registry.create_llm_provider(cfg)
