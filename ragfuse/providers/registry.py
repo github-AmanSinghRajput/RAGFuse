@@ -140,6 +140,17 @@ def create_llm_provider(cfg: RAGConfig) -> LLMProvider:
             max_tokens=_explicit(cfg.llm, "max_tokens"),
             base_url=cfg.llm.api_base_url,
         )
+    if provider == "gemini":
+        try:
+            from ..llms.gemini_llm import GeminiLLM
+        except ModuleNotFoundError as exc:
+            raise _missing_extra("Gemini", "gemini", exc) from exc
+        return GeminiLLM(
+            api_key=cfg.llm.api_key_gemini,
+            model=_explicit(cfg.llm, "model"),
+            max_tokens=_explicit(cfg.llm, "max_tokens"),
+            base_url=cfg.llm.api_base_url,
+        )
     raise ConfigurationError(f"Unsupported LLM provider: {provider}")
 
 

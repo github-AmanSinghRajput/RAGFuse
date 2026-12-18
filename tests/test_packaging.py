@@ -101,7 +101,7 @@ def test_old_weaviate_client_gets_an_upgrade_hint(monkeypatch):
     assert 'pip install -U "ragfuse-ai[weaviate]"' in str(err.value)
 
 
-@pytest.mark.parametrize("provider,module", [("anthropic", "anthropic")])
+@pytest.mark.parametrize("provider,module", [("anthropic", "anthropic"), ("gemini", "google.genai")])
 def test_missing_llm_extra_names_the_pip_install(monkeypatch, provider, module):
     from ragfuse.providers import registry
 

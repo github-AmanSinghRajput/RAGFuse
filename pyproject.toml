@@ -79,6 +79,8 @@ weaviate = [
 hf-local = ["accelerate>=1.0"]
 # Claude with `llm.provider = anthropic`
 anthropic = ["anthropic>=2.22,<3"]
+# Gemini with `llm.provider = gemini`
+gemini = ["google-genai>=3.11,<4"]
 dev = [
     "pytest>=9.0",
     "httpx>=0.28",
