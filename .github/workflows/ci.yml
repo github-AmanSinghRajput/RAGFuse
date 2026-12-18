@@ -34,7 +34,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           activate-environment: true
       - name: Install RAGFuse with the API, test and LLM provider extras
-        run: uv pip install -e ".[api,dev,anthropic,gemini]"
+        run: uv pip install -e ".[api,dev,anthropic,gemini,qdrant]"
       - name: Run tests
         run: python -m pytest
 
@@ -72,7 +72,7 @@ jobs:
           python-version: "3.12"
           activate-environment: true
       - name: Install RAGFuse with every extra
-        run: uv pip install ".[api,pinecone,weaviate,hf-local,anthropic,gemini]"
+        run: uv pip install ".[api,pinecone,weaviate,hf-local,anthropic,gemini,qdrant]"
       - name: Audit installed packages (OSV and PyPI advisories)
         # Ignored advisories have no fixed release yet; see SECURITY.md for why
         # each one does not reach RAGFuse users. Revisit when a fix ships.

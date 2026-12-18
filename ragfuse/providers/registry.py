@@ -96,6 +96,19 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
             grpc_port=cfg.vector_store.weaviate_grpc_port,
         )
 
+    if provider == "qdrant":
+        try:
+            from ..retrievers.qdrant_store import QdrantStore
+        except ModuleNotFoundError as exc:
+            raise _missing_extra("Qdrant", "qdrant", exc) from exc
+        return QdrantStore(
+            collection_name=cfg.vector_store.collection,
+            dimension=embedding_provider.get_dimension(),
+            url=cfg.vector_store.qdrant_url,
+            api_key=cfg.vector_store.qdrant_api_key,
+            path=cfg.vector_store.qdrant_path,
+        )
+
     raise ConfigurationError(f"Unsupported vector store provider: {provider}")
 
 

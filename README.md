@@ -16,7 +16,7 @@ pip install ragfuse-ai
 
 ## Features
 
-- 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone and Weaviate vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
+- 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone, Weaviate and Qdrant vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
 - 🧱 **Simple pipeline**: `RAGPipeline.add_documents()` → `RAGPipeline.ask()`.
 - 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
 - ⚙️ **Config-first**: Environment variables, YAML, or explicit Python overrides drive providers and options.
@@ -42,6 +42,7 @@ Add extras for what you use:
 | `api` | REST server (`ragfuse serve`) | `pip install "ragfuse-ai[api]"` |
 | `pinecone` | Pinecone vector store | `pip install "ragfuse-ai[pinecone]"` |
 | `weaviate` | Weaviate vector store | `pip install "ragfuse-ai[weaviate]"` |
+| `qdrant` | Qdrant vector store, embedded or server ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/vector-qdrant.md)) | `pip install "ragfuse-ai[qdrant]"` |
 | `hf-local` | Local Hugging Face LLM on GPU / Apple Silicon | `pip install "ragfuse-ai[hf-local]"` |
 | `anthropic` | Claude as the LLM ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-anthropic.md)) | `pip install "ragfuse-ai[anthropic]"` |
 | `gemini` | Gemini as the LLM ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-gemini.md)) | `pip install "ragfuse-ai[gemini]"` |
@@ -310,7 +311,7 @@ Common vars:
 | `RAGFUSE_LLM_PROVIDER` | `gemini` |
 | `GEMINI_API_KEY` | Google AI Studio key (or `RAGFUSE_LLM_API_KEY_GEMINI`) |
 | `RAGFUSE_LLM_MODEL` | default `gemini-3.8-flash` |
-| `RAGFUSE_VECTOR_STORE_PROVIDER` | `chroma` \| `pinecone` \| `weaviate` |
+| `RAGFUSE_VECTOR_STORE_PROVIDER` | `chroma` \| `pinecone` \| `weaviate` \| `qdrant` |
 | `RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY` | Chroma persistence folder (e.g., `./chroma_db`) |
 | `RAGFUSE_EMBEDDINGS_MODEL` | HF sentence-transformer model (default `all-MiniLM-L6-v2`) |
 | **Pinecone** | |
@@ -322,6 +323,10 @@ Common vars:
 | `RAGFUSE_VECTOR_STORE_WEAVIATE_URL` | `https://<cluster-id>.<region>.weaviate.cloud` |
 | `RAGFUSE_VECTOR_STORE_WEAVIATE_API_KEY` | `<wcs-api-key>` |
 | `RAGFUSE_VECTOR_STORE_WEAVIATE_CLASS` | `RAGFuseDocuments` |
+| **Qdrant** | [setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/vector-qdrant.md) |
+| `RAGFUSE_VECTOR_STORE_QDRANT_URL` | `http://localhost:6333` or a Qdrant Cloud URL. Unset: embedded mode |
+| `RAGFUSE_VECTOR_STORE_QDRANT_API_KEY` | Qdrant Cloud API key |
+| `RAGFUSE_VECTOR_STORE_QDRANT_PATH` | Embedded mode folder (default `./qdrant_db`) |
 | `TOKENIZERS_PARALLELISM` | set `false` to silence HF tokenizers warning |
 
 API security and limits:
@@ -392,7 +397,10 @@ To report a vulnerability, see [SECURITY.md](https://github.com/github-AmanSingh
   embeddings/
     huggingface.py           # Embedding provider
   llms/
-    openai_llm.py            # OpenAI provider (incl. LM Studio via base URL)
+    openai_llm.py            # OpenAI provider (incl. LM Studio and hosted APIs via base URL)
+    anthropic_llm.py         # Claude (Anthropic) provider
+    gemini_llm.py            # Gemini (Google) provider
+    prompting.py             # The cited prompt API providers share
     ollama_llm.py            # Ollama native provider
     hf_local_llm.py          # Local Hugging Face (transformers) provider
   providers/
@@ -401,6 +409,7 @@ To report a vulnerability, see [SECURITY.md](https://github.com/github-AmanSingh
     chroma.py                # Chroma vector store adapter
     pinecone_store.py        # Pinecone vector store adapter
     weaviate_store.py        # Weaviate vector store adapter
+    qdrant_store.py          # Qdrant vector store adapter
   utils/
     processors.py            # Text, PDF and DOCX processors
   config.py                  # RAGConfig

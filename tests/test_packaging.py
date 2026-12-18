@@ -29,18 +29,21 @@ def test_ollama_provider_imports_without_sympy(tmp_path):
 
 def test_registry_imports_without_pinecone_or_weaviate(tmp_path):
     out = _run(
-        "import sys; sys.modules['pinecone'] = None; sys.modules['weaviate'] = None; "
+        "import sys; sys.modules['pinecone'] = None; sys.modules['weaviate'] = None; sys.modules['qdrant_client'] = None; "
         "import ragfuse.providers.registry",
         tmp_path,
     )
     assert out.returncode == 0, out.stderr
 
 
-@pytest.mark.parametrize("provider,extra", [("pinecone", "pinecone"), ("weaviate", "weaviate")])
-def test_missing_vector_store_extra_names_the_pip_install(monkeypatch, provider, extra):
+@pytest.mark.parametrize(
+    "provider,module", [("pinecone", "pinecone"), ("weaviate", "weaviate"), ("qdrant", "qdrant_client")]
+)
+def test_missing_vector_store_extra_names_the_pip_install(monkeypatch, provider, module):
     from ragfuse.providers import registry
 
-    monkeypatch.setitem(sys.modules, provider, None)
+    extra = provider
+    monkeypatch.setitem(sys.modules, module, None)
     monkeypatch.delitem(sys.modules, f"ragfuse.retrievers.{provider}_store", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     cfg = RAGConfig(vector_store={"provider": provider, "weaviate_url": "http://localhost:8080"})

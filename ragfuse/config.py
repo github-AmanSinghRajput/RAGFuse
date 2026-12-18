@@ -24,7 +24,7 @@ load_dotenv(find_dotenv(usecwd=True))
 # =========================
 
 EmbeddingProviderName = Literal["huggingface", "openai", "cohere"]
-VectorStoreName = Literal["chroma", "pinecone", "weaviate"]
+VectorStoreName = Literal["chroma", "pinecone", "weaviate", "qdrant"]
 LLMProviderName = Literal[
     "openai",             # API
     "anthropic",          # API
@@ -65,6 +65,10 @@ class VectorStoreConfig(BaseModel):
     weaviate_grpc_port: Optional[int] = Field(None, ge=1, le=65535)
     # Hybrid search balance: 0 = keywords only, 1 = meaning (vectors) only.
     weaviate_hybrid_alpha: float = Field(0.5, ge=0.0, le=1.0)
+    # Qdrant: a server (url, plus api_key for Qdrant Cloud), or else a local folder (path).
+    qdrant_url: Optional[str] = None
+    qdrant_api_key: Optional[str] = None
+    qdrant_path: Optional[str] = None  # default ./qdrant_db
 
 
 class LLMConfig(BaseModel):
@@ -268,6 +272,12 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
         vs["weaviate_grpc_port"] = int(v)
     if v := get("VECTOR_STORE_WEAVIATE_HYBRID_ALPHA"):
         vs["weaviate_hybrid_alpha"] = float(v)
+    if v := get("VECTOR_STORE_QDRANT_URL"):
+        vs["qdrant_url"] = v
+    if v := get("VECTOR_STORE_QDRANT_API_KEY"):
+        vs["qdrant_api_key"] = v
+    if v := get("VECTOR_STORE_QDRANT_PATH"):
+        vs["qdrant_path"] = v
     if vs:
         cfg["vector_store"] = vs
 

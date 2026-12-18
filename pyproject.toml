@@ -81,6 +81,8 @@ hf-local = ["accelerate>=1.0"]
 anthropic = ["anthropic>=2.22,<3"]
 # Gemini with `llm.provider = gemini`
 gemini = ["google-genai>=3.11,<4"]
+# Qdrant vector store (embedded or server)
+qdrant = ["qdrant-client>=1.20,<2"]
 dev = [
     "pytest>=9.0",
     "httpx>=0.28",
