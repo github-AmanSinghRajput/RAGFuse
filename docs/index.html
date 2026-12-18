@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAGFuse: ask your own documents, get answers with sources</title>
+<meta name="description" content="RAGFuse is an open-source Python toolkit for asking questions about your own documents. The vector database and the LLM are settings: Chroma, Pinecone or Weaviate; OpenAI, Ollama, LM Studio or a local Hugging Face model.">
+<link rel="canonical" href="https://github-amansinghrajput.github.io/RAGFuse/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RAGFuse">
+<meta property="og:title" content="RAGFuse: ask your own documents, get answers with sources">
+<meta property="og:description" content="Open-source Python RAG toolkit. Swap the vector database or the LLM with one setting, or run it fully offline. pip install ragfuse-ai">
+<meta property="og:url" content="https://github-amansinghrajput.github.io/RAGFuse/">
+<meta property="og:image" content="https://github-amansinghrajput.github.io/RAGFuse/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="RAGFuse: every answer comes with the file it came from. pip install ragfuse-ai">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#15203A">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Newsreader";font-style:normal;font-weight:400 500;font-display:swap;src:url(assets/fonts/newsreader.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Public Sans";font-style:normal;font-weight:400 600;font-display:swap;src:url(assets/fonts/public-sans.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(assets/fonts/ibm-plex-mono-400.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:500;font-display:swap;src:url(assets/fonts/ibm-plex-mono-500.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+
+:root{
+  --ink:#15203A; --ground:#F6F7F9; --paper:#FFFFFF; --rule:#D9DEE7; --muted:#5B6578;
+  --blue:#3D5AFE; --blue-deep:#2F49E0; --card:#FFFDF9; --catalog:#C8423B; --oak:#8A4B1F;
+  --code-bg:#F1F3F8; --mark:#FFF1B8;
+  --serif:"Newsreader",Georgia,serif; --sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --wrap:1296px; --pad:48px;
+}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--ground);color:var(--ink);font:400 17px/1.6 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit}
+img{display:block;max-width:100%}
+code,pre,kbd{font-family:var(--mono)}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 var(--pad)}
+.skip{position:absolute;left:-9999px;top:8px;background:var(--paper);color:var(--ink);padding:10px 14px;border-radius:8px;z-index:10}
+.skip:focus{left:16px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:4px}
+.hero :focus-visible{outline-color:#fff}
+.hero .bar :focus-visible{outline-color:var(--blue)}
+
+/* ---------- hero ---------- */
+.hero{position:relative;color:#fff;isolation:isolate}
+.hero-photo,.hero-photo img{position:absolute;inset:0;width:100%;height:100%}
+.hero-photo{z-index:-2}
+.hero-photo img{object-fit:cover;object-position:center 40%}
+.hero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(21,32,58,.88) 0%,rgba(21,32,58,.70) 52%,rgba(21,32,58,.58) 100%)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:28px 0}
+.word{font:500 27px/1 var(--serif);letter-spacing:-.01em;text-decoration:none}
+.top nav{display:flex;gap:32px;font-size:15px;font-weight:500}
+.top nav a{text-decoration:none;opacity:.9}
+.top nav a:hover{opacity:1;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:72px;align-items:center;padding-top:64px}
+h1{font:500 clamp(44px,5.6vw,78px)/1.02 var(--serif);letter-spacing:-.025em;max-width:12ch}
+.lede{margin-top:28px;max-width:33em;font-size:19.5px;line-height:1.6;color:#DCE2EE}
+.catalog{justify-self:end;width:100%;max-width:440px}
+.card{--cx:28px;--cy:24px;position:relative;background:var(--card);color:var(--ink);border-radius:3px;box-shadow:0 30px 60px rgba(8,14,28,.45);padding:var(--cy) var(--cx) 46px;
+  background-image:repeating-linear-gradient(var(--card) 0 29px,#CBD7EA 29px 30px)}
+.card:after{content:"";position:absolute;left:50%;bottom:13px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:rgba(21,32,58,.55);box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
+.card .q{font:500 21px/1.3 var(--serif);margin:calc(var(--cy) * -1) calc(var(--cx) * -1) 0;padding:var(--cy) var(--cx) 14px;background:var(--card);border-bottom:2px solid var(--catalog);border-radius:3px 3px 0 0}
+.card dl{display:grid;grid-template-columns:auto 1fr;column-gap:16px;margin-top:16px;font-size:16px;line-height:30px}
+.card dt{font:500 14px/30px var(--mono);color:var(--oak)}
+.card dd{margin:0;font-weight:500}
+.card .dim{color:var(--muted);font-weight:400}
+.catalog p{margin-top:16px;font-size:14.5px;line-height:1.5;color:#E3E8F3;text-shadow:0 1px 2px rgba(8,14,28,.6)}
+.bar-wrap{position:relative;z-index:2;margin-top:72px;margin-bottom:-54px}
+.bar{background:var(--paper);color:var(--ink);border-radius:12px;box-shadow:0 24px 48px rgba(21,32,58,.18);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:30px;padding:20px 22px 20px 20px}
+.bar p{font-size:15px;color:var(--muted);line-height:1.5}
+.cmd{display:flex;align-items:center;background:var(--code-bg);border-radius:8px;min-height:56px;padding-left:20px;font:500 18px var(--mono);white-space:nowrap}
+.cmd code{font:inherit;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.cmd code::-webkit-scrollbar{display:none}
+.copy{appearance:none;border:0;background:none;cursor:pointer;font:600 14px var(--sans);color:var(--blue);padding:0 18px;align-self:stretch;border-left:1px solid var(--rule);margin-left:20px;min-width:74px}
+.copy:hover{color:var(--blue-deep)}
+.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--blue);color:#fff;text-decoration:none;font-weight:600;padding:16px 22px;border-radius:9px;white-space:nowrap}
+.btn:hover{background:var(--blue-deep)}
+
+/* ---------- sections ---------- */
+.works{padding:114px 0 24px;display:flex;align-items:center;gap:20px 40px;flex-wrap:wrap;color:var(--muted);font-size:15px}
+.works ul{display:flex;gap:16px 36px;flex-wrap:wrap;list-style:none;padding:0}
+.works li{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:600;font-size:16px}
+.works img{width:22px;height:22px;mix-blend-mode:multiply}
+section.s{padding:88px 0;scroll-margin-top:24px}
+h2{font:500 clamp(32px,3.6vw,46px)/1.1 var(--serif);letter-spacing:-.02em;max-width:21ch}
+h3{font:500 23px/1.25 var(--serif);letter-spacing:-.01em}
+.sub{margin-top:16px;max-width:38em;color:var(--muted);font-size:18.5px}
+.sub a,.prose a,.links a,footer a{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:#9AA4B5}
+.sub a:hover,.prose a:hover,.links a:hover,footer a:hover{text-decoration-color:currentColor}
+.ic{font:400 .86em var(--mono);background:#E9ECF2;padding:2px 6px;border-radius:5px}
+
+/* how it works */
+.flow{margin-top:44px;display:grid;grid-template-columns:1fr auto 1fr auto 1.2fr auto 1.25fr auto 1fr;align-items:stretch}
+.box{background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:20px 22px}
+.box.set{border:1.5px solid var(--blue);background:#FBFCFF}
+.box h3{font:500 14px var(--sans);color:var(--muted);margin-bottom:10px;letter-spacing:0}
+.box p{font-weight:600;font-size:17px;line-height:1.55}
+.box code{display:block;margin-top:12px;font-size:12.5px;color:var(--blue)}
+.flow .to{align-self:center;width:28px;height:1px;background:#9AA4B5;margin:0 8px;position:relative}
+.flow .to:after{content:"";position:absolute;right:-1px;top:-4px;border:4.5px solid transparent;border-left:7px solid #9AA4B5;border-right:0}
+.ways{margin-top:22px;color:var(--muted);font-size:16px}
+
+/* swap */
+.swap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:64px;align-items:start}
+.panel{background:var(--paper);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.pick{display:flex;align-items:center;gap:18px;padding:16px 20px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.pick .lab{font-weight:600;font-size:15px;width:76px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--code-bg);padding:4px;border-radius:9px}
+.seg button{appearance:none;border:0;background:none;cursor:pointer;font:500 15px var(--sans);padding:7px 13px;border-radius:6px;color:var(--muted)}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(21,32,58,.14)}
+.files{display:grid;grid-template-columns:minmax(0,1fr)}
+.file{padding:18px 20px;font:400 13.5px/1.9 var(--mono);overflow-x:auto}
+.file+.file{border-top:1px solid var(--rule)}
+.file h3{font:600 13px var(--sans);color:var(--muted);margin-bottom:8px;letter-spacing:0}
+.file pre{font:inherit;white-space:pre}
+.file mark{background:var(--mark);color:inherit;padding:1px 3px;border-radius:3px;transition:background-color .6s}
+.file mark.fresh{background:#FFD95A}
+.file .c{color:#8A93A5}
+.note{padding:14px 20px;border-top:1px solid var(--rule);font-size:15px;color:var(--muted)}
+.note b{color:var(--ink);font-weight:600}
+
+/* quick start */
+.steps{margin-top:48px;display:grid;grid-template-columns:minmax(0,1fr);gap:44px;max-width:900px}
+.step{display:grid;grid-template-columns:200px minmax(0,1fr);gap:32px;align-items:start}
+.step h3{padding-top:12px}
+.step .hint{margin-top:8px;font-size:15px;color:var(--muted)}
+.code{position:relative;background:var(--paper);border:1px solid var(--rule);border-radius:10px}
+.code pre{font:400 14.5px/1.75 var(--mono);padding:16px 112px 16px 20px;overflow-x:auto}
+.code .copy{position:absolute;top:0;right:0;height:52px;margin:0;border-left:1px solid var(--rule);border-radius:0 10px 0 0}
+.code + .code{margin-top:12px}
+.code pre:only-child{padding-right:20px}
+.c{color:#7A8396}
+.tabs{display:flex;gap:4px;margin-bottom:12px;background:var(--code-bg);padding:4px;border-radius:9px;width:max-content;max-width:100%;overflow-x:auto}
+.tabs button{appearance:none;border:0;background:none;cursor:pointer;font:500 15px var(--sans);padding:7px 14px;border-radius:6px;color:var(--muted);white-space:nowrap}
+.tabs button[aria-selected="true"]{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(21,32,58,.14)}
+.extras{margin-top:14px;font-size:15px;color:var(--muted)}
+
+/* offline */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px;align-items:start}
+.prose p+p{margin-top:14px}
+.prose{color:var(--muted);font-size:17.5px;margin-top:16px;max-width:36em}
+.prose b{color:var(--ink);font-weight:600}
+.facts{list-style:none;padding:0;margin-top:22px;display:grid;gap:12px}
+.facts li{padding-top:12px;border-top:1px solid var(--rule)}
+.facts b{display:block;font-weight:600}
+.facts span{color:var(--muted);font-size:15.5px}
+
+/* roadmap */
+.road{margin-top:44px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:48px}
+.road h3{padding-top:14px;border-top:2px solid var(--ink)}
+.road .when{display:block;font:400 14px var(--sans);color:var(--muted);margin-top:4px}
+.road ul{list-style:none;padding:0;margin-top:16px;display:grid;gap:10px;font-size:16px}
+.road li{padding-left:18px;position:relative}
+.road li:before{content:"";position:absolute;left:0;top:.72em;width:8px;height:1px;background:#9AA4B5}
+.road a{color:var(--muted);text-decoration:underline;text-underline-offset:3px;text-decoration-color:#B8C0CE}
+
+/* contribute */
+.contrib{background:var(--paper);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.links{list-style:none;padding:0;margin-top:26px;display:grid;gap:12px;font-size:17px;font-weight:500}
+.links span{display:block;font-weight:400;font-size:15px;color:var(--muted)}
+
+/* footer */
+footer{padding:56px 0 64px;color:var(--muted);font-size:15px}
+.foot{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:40px}
+footer .word{display:inline-block;color:var(--ink);margin-bottom:12px}
+footer h2{font:600 14px var(--sans);color:var(--ink);margin-bottom:12px;letter-spacing:0;max-width:none}
+footer ul{list-style:none;padding:0;display:grid;gap:8px}
+.credit{margin-top:40px;padding-top:20px;border-top:1px solid var(--rule);font-size:13.5px}
+
+/* ---------- smaller screens ---------- */
+@media (max-width:1100px){
+  .flow{grid-template-columns:minmax(0,1fr);gap:0}
+  .flow .to{width:1px;height:22px;margin:6px 0 6px 28px}
+  .flow .to:after{right:-4px;top:auto;bottom:-1px;border:4.5px solid transparent;border-top:7px solid #9AA4B5;border-bottom:0}
+  .swap,.split{grid-template-columns:minmax(0,1fr);gap:36px}
+}
+@media (max-width:900px){
+  :root{--pad:24px}
+  .top nav a:not(.keep){display:none}
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:40px;padding-top:32px}
+  .catalog{justify-self:start}
+  .bar{grid-template-columns:minmax(0,1fr);gap:16px}
+  .bar .btn{width:100%}
+  .step{grid-template-columns:minmax(0,1fr);gap:12px}
+  .step h3{padding-top:0}
+  .road{grid-template-columns:minmax(0,1fr);gap:32px}
+  .foot{grid-template-columns:1fr 1fr}
+  .foot > div:first-child{grid-column:1/-1}
+  section.s{padding:64px 0}
+}
+@media (max-width:560px){
+  body{font-size:16.5px}
+  .lede{font-size:18px}
+  .bar{padding:16px}
+  .cmd{font-size:15px;padding-left:14px}
+  .copy{margin-left:10px;padding:0 12px;min-width:0}
+  .card{--cx:20px;--cy:20px;padding-bottom:44px}
+  .card dl{grid-template-columns:1fr;row-gap:0}
+  .card dd + dt{margin-top:6px}
+  .code pre{padding-right:20px;padding-top:56px}
+  .works{padding-top:96px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .file mark{transition:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="hero">
+  <picture class="hero-photo">
+    <source type="image/webp" srcset="assets/photo/catalog-1200.webp 1200w, assets/photo/catalog-2200.webp 2200w" sizes="100vw">
+    <img src="assets/photo/catalog-1200.jpg" srcset="assets/photo/catalog-1200.jpg 1200w, assets/photo/catalog-2200.jpg 2200w" sizes="100vw" alt="" fetchpriority="high">
+  </picture>
+  <div class="wrap">
+    <header class="top">
+      <a class="word" href="./">RAGFuse</a>
+      <nav aria-label="Main">
+        <a href="#quick-start">Quick start</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#contribute">Contribute</a>
+        <a class="keep" href="https://github.com/github-AmanSinghRajput/RAGFuse">GitHub</a>
+      </nav>
+    </header>
+    <div class="hero-grid">
+      <div>
+        <h1>Every answer comes with the file it came from.</h1>
+        <p class="lede">RAGFuse is an open-source Python toolkit for asking questions about your own documents. The vector database and the LLM are settings, from hosted APIs to models that run entirely on your machine.</p>
+      </div>
+      <figure class="catalog">
+        <div class="card">
+          <div class="q">Can I get my money back after six weeks?</div>
+          <dl>
+            <dt>refunds.txt</dt><dd>After 30 days we offer store credit instead.</dd>
+            <dt class="dim">support.txt</dt><dd class="dim">Write to the help desk and we reply within one working day.</dd>
+          </dl>
+        </div>
+        <p>Taken from a RAGFuse run. The question and its best match share no keywords, so it finds the passage by meaning.</p>
+      </figure>
+    </div>
+    <div class="bar-wrap">
+      <div class="bar">
+        <div class="cmd"><code id="install-cmd">pip install ragfuse-ai</code><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
+        <p>MIT licence. Python 3.11 to 3.14. Use it from the command line, from Python, or as a REST API.</p>
+        <a class="btn" href="https://github.com/github-AmanSinghRajput/RAGFuse">Star on GitHub</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main id="main">
+  <div class="wrap">
+    <div class="works">Works with
+      <ul>
+        <li><img src="assets/logos/chroma.png" alt="" width="22" height="22">Chroma</li>
+        <li><img src="assets/logos/pinecone.png" alt="" width="22" height="22">Pinecone</li>
+        <li><img src="assets/logos/weaviate.png" alt="" width="22" height="22">Weaviate</li>
+        <li><img src="assets/logos/openai.svg" alt="" width="22" height="22">OpenAI</li>
+        <li><img src="assets/logos/ollama.svg" alt="" width="22" height="22">Ollama</li>
+        <li><img src="assets/logos/lmstudio.svg" alt="" width="22" height="22">LM Studio</li>
+        <li><img src="assets/logos/huggingface.svg" alt="" width="22" height="22">Hugging Face</li>
+      </ul>
+    </div>
+
+    <section class="s" id="how-it-works" aria-labelledby="how-h">
+      <h2 id="how-h">Your documents go in, and answers come back with their sources.</h2>
+      <p class="sub">Two parts are settings rather than code: where the chunks are stored, and which model writes the answer.</p>
+      <div class="flow">
+        <div class="box"><h3>Your files</h3><p>PDF<br>Word (DOCX)<br>Plain text<br>Text you pass in</p></div><span class="to" aria-hidden="true"></span>
+        <div class="box"><h3>Embeddings</h3><p>Hugging Face models, on your machine</p></div><span class="to" aria-hidden="true"></span>
+        <div class="box set"><h3>Vector database</h3><p>Chroma<br>Pinecone<br>Weaviate</p><code>RAGFUSE_VECTOR_STORE_<wbr>PROVIDER</code></div><span class="to" aria-hidden="true"></span>
+        <div class="box set"><h3>LLM</h3><p>OpenAI<br>Ollama<br>LM Studio<br>Local Hugging Face</p><code>RAGFUSE_LLM_PROVIDER</code></div><span class="to" aria-hidden="true"></span>
+        <div class="box"><h3>You get</h3><p>An answer and the passages it came from</p></div>
+      </div>
+      <p class="ways">Use it from the command line (<code class="ic">ragfuse</code>), from Python (<code class="ic">RAGPipeline</code>) or as a REST API (<code class="ic">ragfuse serve</code>).</p>
+    </section>
+
+    <section class="s swap" aria-labelledby="swap-h">
+      <div>
+        <h2 id="swap-h">Change the model without touching your code.</h2>
+        <p class="sub">Pick a database and an LLM. Only the settings file changes, so moving from OpenAI to a model on your laptop is a few lines in <code class="ic">.env</code>.</p>
+      </div>
+      <div class="panel">
+        <div class="pick"><span class="lab" id="db-lab">Database</span>
+          <div class="seg" role="group" aria-labelledby="db-lab" data-key="db">
+            <button type="button" aria-pressed="true" data-v="chroma">Chroma</button>
+            <button type="button" aria-pressed="false" data-v="pinecone">Pinecone</button>
+            <button type="button" aria-pressed="false" data-v="weaviate">Weaviate</button>
+          </div>
+        </div>
+        <div class="pick"><span class="lab" id="llm-lab">LLM</span>
+          <div class="seg" role="group" aria-labelledby="llm-lab" data-key="llm">
+            <button type="button" aria-pressed="true" data-v="openai">OpenAI</button>
+            <button type="button" aria-pressed="false" data-v="ollama">Ollama</button>
+            <button type="button" aria-pressed="false" data-v="lmstudio">LM Studio</button>
+            <button type="button" aria-pressed="false" data-v="hf">Hugging Face</button>
+          </div>
+        </div>
+        <div class="files">
+          <div class="file"><h3>.env</h3><pre id="env" aria-live="polite"></pre></div>
+          <div class="file"><h3>app.py</h3><pre>rag = RAGPipeline()
+rag.add_documents(["handbook.pdf"])
+rag.ask("Refund policy?")</pre></div>
+        </div>
+        <p class="note" id="note"></p>
+      </div>
+    </section>
+
+    <section class="s" id="quick-start" aria-labelledby="qs-h">
+      <h2 id="qs-h">Try it in two minutes.</h2>
+      <p class="sub">This setup uses OpenAI for answers and keeps everything else on your machine. To skip the API key, see <a href="#offline">offline mode</a>.</p>
+      <div class="steps">
+        <div class="step">
+          <div><h3>Install</h3><p class="hint">Python 3.11 or newer.</p></div>
+          <div>
+            <div class="code"><pre id="qs-install">pip install ragfuse-ai</pre><button class="copy" type="button" data-copy="qs-install">Copy</button></div>
+            <p class="extras">Add extras for what you use: <code class="ic">api</code> for the REST server, <code class="ic">pinecone</code>, <code class="ic">weaviate</code>, or <code class="ic">hf-local</code> for a local Hugging Face model. For example <code class="ic">pip install "ragfuse-ai[api]"</code>.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div><h3>Add your settings</h3><p class="hint">A <code class="ic">.env</code> file in the folder you run it from.</p></div>
+          <div class="code"><pre id="qs-env">OPENAI_API_KEY=sk-...
+RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY=./chroma_db</pre><button class="copy" type="button" data-copy="qs-env">Copy</button></div>
+        </div>
+        <div class="step">
+          <div><h3>Ingest and ask</h3><p class="hint">The same pipeline in three ways.</p></div>
+          <div>
+            <div class="tabs" role="tablist" aria-label="Ways to use RAGFuse">
+              <button type="button" role="tab" id="t-cli" aria-controls="p-cli" aria-selected="true">Command line</button>
+              <button type="button" role="tab" id="t-py" aria-controls="p-py" aria-selected="false" tabindex="-1">Python</button>
+              <button type="button" role="tab" id="t-api" aria-controls="p-api" aria-selected="false" tabindex="-1">REST API</button>
+            </div>
+            <div role="tabpanel" id="p-cli" aria-labelledby="t-cli">
+              <div class="code"><pre id="qs-cli">ragfuse ingest handbook.pdf notes.docx --collection docs
+ragfuse ask "What is our refund policy?" --collection docs</pre><button class="copy" type="button" data-copy="qs-cli">Copy</button></div>
+            </div>
+            <div role="tabpanel" id="p-py" aria-labelledby="t-py" hidden>
+              <div class="code"><pre id="qs-py">from ragfuse.pipeline import RAGPipeline
+
+rag = RAGPipeline()
+rag.add_documents(["handbook.pdf", "notes.docx"])
+
+response = rag.ask("What is our refund policy?")
+print(response.answer)
+for source in response.sources:
+    print(source.metadata["source"])</pre><button class="copy" type="button" data-copy="qs-py">Copy</button></div>
+            </div>
+            <div role="tabpanel" id="p-api" aria-labelledby="t-api" hidden>
+              <div class="code"><pre id="qs-api">pip install "ragfuse-ai[api]"
+ragfuse serve   <span class="c"># http://127.0.0.1:8000, docs at /docs</span>
+
+curl -X POST http://127.0.0.1:8000/ingest -F "files=@handbook.pdf"
+curl -X POST http://127.0.0.1:8000/query \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is our refund policy?"}'</pre><button class="copy" type="button" data-copy="qs-api">Copy</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="s split" id="offline" aria-labelledby="off-h">
+      <div>
+        <h2 id="off-h">Run it offline, with no API key.</h2>
+        <div class="prose">
+          <p>After a one-time model download, <b>your documents never leave your machine</b>. Chroma stores the chunks on disk, Hugging Face embeddings run locally, and a local model writes the answer.</p>
+          <p>The model can also run on another computer on your network, such as a desktop with a GPU. See <a href="https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/networking.md">running over a LAN</a>.</p>
+        </div>
+      </div>
+      <div>
+        <div class="code"><pre id="off-env">RAGFUSE_LLM_PROVIDER=ollama
+RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct</pre><button class="copy" type="button" data-copy="off-env">Copy</button></div>
+        <ul class="facts">
+          <li><b>Ollama</b><span>Its own API, on this machine or another one.</span></li>
+          <li><b>LM Studio</b><span>Through its OpenAI-compatible server and <code class="ic">RAGFUSE_LLM_API_BASE_URL</code>.</span></li>
+          <li><b>Hugging Face Transformers</b><span>Inside RAGFuse itself, on CPU, an NVIDIA GPU or Apple Silicon. Install the <code class="ic">hf-local</code> extra.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ROADMAP: update on each release -->
+    <section class="s" id="roadmap" aria-labelledby="road-h">
+      <h2 id="road-h">Where RAGFuse is going.</h2>
+      <p class="sub">Small on purpose, finished properly. Have a view on the order? Say so in the <a href="https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8">ideas thread</a>.</p>
+      <div class="road">
+        <div>
+          <h3>Shipped<span class="when">1.0.0, 17 December 2026</span></h3>
+          <ul>
+            <li>On PyPI as <code class="ic">ragfuse-ai</code>, published from GitHub with signed releases</li>
+            <li>Chroma, Pinecone and Weaviate</li>
+            <li>OpenAI, Ollama, LM Studio and local Hugging Face models</li>
+            <li>Offline mode</li>
+            <li>A REST API that is local-only by default, with auth and rate limits</li>
+            <li>Tests on Python 3.11 to 3.14, plus a weekly dependency audit</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Next release<span class="when">Being built now</span></h3>
+          <ul>
+            <li>Weaviate on its v4 client</li>
+            <li>Hybrid search with a dial between keywords and meaning</li>
+            <li>One filter language that works on every database</li>
+            <li>Anthropic and Gemini <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/2">#2</a> <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/3">#3</a></li>
+            <li>Qdrant <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/7">#7</a></li>
+            <li>OCR for scanned PDFs and photos <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/6">#6</a></li>
+            <li>No duplicate chunks when a file is ingested twice <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/5">#5</a></li>
+            <li>A guide for hosted OpenAI-compatible APIs <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/4">#4</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Later<span class="when">Open for ideas</span></h3>
+          <ul>
+            <li>Reranking for sharper answers</li>
+            <li>Answers that stream as they are written</li>
+            <li>Mistral, Groq and Cohere</li>
+            <li>More file types</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="s contrib" id="contribute" aria-labelledby="con-h">
+    <div class="wrap split">
+      <div>
+        <h2 id="con-h">Add the provider you rely on.</h2>
+        <div class="prose">
+          <p>RAGFuse is MIT-licensed and built to be extended. A new LLM or vector database is one class that implements an interface in <code class="ic">ragfuse/interfaces.py</code>, one entry in the provider registry, and its own tests. That makes it a good first contribution.</p>
+        </div>
+        <ul class="links">
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues">Open issues</a><span>Pick one and say you're on it.</span></li>
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8">What should RAGFuse support next?</a><span>Ideas, questions and votes.</span></li>
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CONTRIBUTING.md">Contributing guide</a><span>Setup, tests and the pull request checklist.</span></li>
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/SECURITY.md">Security policy</a><span>Report a vulnerability privately.</span></li>
+        </ul>
+      </div>
+      <div class="code"><pre>from ragfuse.interfaces import LLMProvider
+
+class MyLLM(LLMProvider):
+    def generate_response(self, query,
+                          context_documents, **kw):
+        <span class="c"># call your model with the question and the</span>
+        <span class="c"># retrieved passages, then return an LLMResponse</span>
+        ...</pre></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="word" href="./">RAGFuse</a>
+        <p>Open-source RAG toolkit for Python, MIT licence.<br>Made by <a href="https://asrajput.com">Aman Singh Rajput</a>.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse">GitHub</a></li>
+          <li><a href="https://pypi.org/project/ragfuse-ai/">PyPI</a></li>
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Help</h2>
+        <ul>
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse#readme">README</a></li>
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse/discussions">Discussions</a></li>
+          <li><a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/new">Report a bug</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Writing</h2>
+        <ul>
+          <li><a href="https://medium.com/@amanSinghRajput.media/i-said-going-public-soon-sixteen-months-later-ragfuse-is-on-pypi-9a3d8f2d1240">RAGFuse is on PyPI</a></li>
+          <li><a href="https://medium.com/@amanSinghRajput.media/ragfuse-from-idea-to-a-pluggable-real-world-rag-toolkit-and-whats-next-eef246d98bb7">From idea to toolkit</a></li>
+          <li><a href="https://medium.com/@amanSinghRajput.media/ragfuse-building-a-truly-flexible-vendor-agnostic-rag-framework-357cb669fd32">The vision behind RAGFuse</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="credit">Photo by <a href="https://unsplash.com/@worldtravelwithjean">Jéan Béller</a> on <a href="https://unsplash.com/photos/wall-of-vintage-wooden-filing-cabinet-drawers-YY-5PSgjYuY">Unsplash</a>. Logos belong to their owners.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // Settings picker: real lines from env.example for each choice.
+  var DB = {
+    chroma: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=chroma", "RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY=./chroma_db"], extra: null, local: true },
+    pinecone: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=pinecone", "RAGFUSE_VECTOR_STORE_PINECONE_API_KEY=...", "RAGFUSE_VECTOR_STORE_PINECONE_INDEX=docs"], extra: "pinecone", local: false },
+    weaviate: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=weaviate", "RAGFUSE_VECTOR_STORE_WEAVIATE_URL=http://localhost:8080"], extra: "weaviate", local: true }
+  };
+  var LLM = {
+    openai: { lines: ["RAGFUSE_LLM_PROVIDER=openai", "OPENAI_API_KEY=sk-..."], extra: null, local: false },
+    ollama: { lines: ["RAGFUSE_LLM_PROVIDER=ollama", "RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct"], extra: null, local: true },
+    lmstudio: { lines: ["RAGFUSE_LLM_PROVIDER=openai", "RAGFUSE_LLM_MODEL=qwen2.5-7b-instruct", "RAGFUSE_LLM_API_BASE_URL=http://localhost:1234/v1", "OPENAI_API_KEY=lm-studio"], extra: null, local: true },
+    hf: { lines: ["RAGFUSE_LLM_PROVIDER=huggingface_local", "RAGFUSE_LLM_MODEL=Qwen/Qwen2.5-0.5B-Instruct"], extra: "hf-local", local: true }
+  };
+  var state = { db: "chroma", llm: "openai" };
+  var env = document.getElementById("env"), note = document.getElementById("note");
+  var esc = function (s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
+  function render(changed) {
+    var d = DB[state.db], l = LLM[state.llm];
+    var mark = function (lines, key) {
+      return lines.map(function (x, i) {
+        var t = esc(x);
+        return i === 0 ? t.replace(/=(.*)$/, '=<mark' + (changed === key ? ' class="fresh"' : '') + '>$1</mark>') : t;
+      }).join("\n");
+    };
+    env.innerHTML = mark(d.lines, "db") + "\n" + mark(l.lines, "llm");
+    var extras = [d.extra, l.extra].filter(Boolean);
+    var msg = "<b>app.py stays the same</b> whatever you pick.";
+    if (d.local && l.local && state.db === "chroma") msg = "Chroma on disk with a local model: <b>nothing leaves your machine</b>, and app.py stays the same.";
+    if (extras.length) msg += ' Install with <code class="ic">pip install "ragfuse-ai[' + extras.join(",") + ']"</code>.';
+    note.innerHTML = msg;
+    if (changed) setTimeout(function () { var m = env.querySelector("mark.fresh"); if (m) m.classList.remove("fresh"); }, 700);
+  }
+  document.querySelectorAll(".seg").forEach(function (group) {
+    group.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      group.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      state[group.dataset.key] = b.dataset.v;
+      render(group.dataset.key);
+    });
+  });
+  render(null);
+
+  // Tabs with arrow-key support.
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener("click", function () { select(t); });
+    t.addEventListener("keydown", function (e) {
+      var n = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!n) return;
+      var next = tabs[(i + n + tabs.length) % tabs.length];
+      select(next); next.focus(); e.preventDefault();
+    });
+  });
+
+  // Copy buttons, with a fallback when the clipboard is not available.
+  var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  document.querySelectorAll("[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var el = document.getElementById(btn.dataset.copy);
+      var text = el.innerText.replace(/\s+#.*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+      var done = function (label) { btn.textContent = label; setTimeout(function () { btn.textContent = "Copy"; }, 1800); };
+      var fallback = function () {
+        var r = document.createRange(); r.selectNodeContents(el);
+        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        done(mac ? "Press ⌘C" : "Press Ctrl+C");
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { done("Copied"); }, fallback);
+      } else { fallback(); }
+    });
+  });
+})();
+</script>
+</body>
+</html>
