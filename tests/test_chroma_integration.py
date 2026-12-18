@@ -85,3 +85,10 @@ def test_two_key_filter_matches_one_chunk(store):
     )
 
     assert [d.content for d, _ in hits] == ["alpha one"]
+
+
+def test_adding_the_same_chunks_twice_keeps_the_count(store):
+    _add(store)
+    _add(store)
+
+    assert store.get_collection_stats()["count"] == 3

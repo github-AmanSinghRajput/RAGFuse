@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import time
+import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Union
 from tqdm import tqdm
@@ -13,6 +15,28 @@ from .providers.registry import (
     create_llm_provider,
 )
 from .utils.processors import TextProcessor, PDFProcessor, DocxProcessor, is_existing_file
+
+# Namespace for chunk IDs: the same source and text always give the same ID.
+CHUNK_ID_NAMESPACE = uuid.UUID("5d0f6c1e-2a4b-4f8e-9c3d-7b1a0e6f2d48")
+
+
+def assign_chunk_ids(docs: List[Document]) -> None:
+    """
+    Give every chunk without a doc_id a stable ID, so ingesting a file again
+    overwrites its chunks instead of storing them twice.
+
+    The ID is a UUID made from the chunk's source, its text, and how many times
+    that same text already appeared in the source (so repeated passages are all
+    kept). Editing one part of a file leaves the other chunks' IDs unchanged.
+    """
+    seen: Counter = Counter()
+    for doc in docs:
+        if doc.doc_id:
+            continue
+        source = str((doc.metadata or {}).get("source") or doc.source or "")
+        key = (source, doc.content)
+        doc.doc_id = str(uuid.uuid5(CHUNK_ID_NAMESPACE, f"{source}\x00{seen[key]}\x00{doc.content}"))
+        seen[key] += 1
 
 
 class RAGPipeline:
@@ -85,8 +109,9 @@ class RAGPipeline:
                     d.metadata["source"] = name
                     if d.source is not None:
                         d.source = name
+            assign_chunk_ids(docs)  # per source, so the same file twice gives the same IDs
             chunked_docs.extend(docs)
-    
+
         if not chunked_docs:
             return {"documents_ingested": 0, "chunks_indexed": 0, "elapsed_sec": 0.0}
     

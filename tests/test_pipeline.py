@@ -193,3 +193,94 @@ def test_close_is_safe_for_stores_without_close():
     pipe = _hybrid_pipeline(store=_PlainStore())
 
     pipe.close()  # must not raise
+
+
+# ---- stable chunk IDs (issue #5) ----------------------------------------------
+
+import uuid as _uuid
+
+from ragfuse.pipeline import assign_chunk_ids
+
+
+class _UpsertStore(_Store):
+    """Keeps one row per ID, like Chroma, Pinecone and Weaviate do."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows = {}
+
+    def add_documents(self, documents, embeddings):
+        for doc in documents:
+            self.rows[doc.doc_id or str(_uuid.uuid4())] = doc
+
+
+def test_ingesting_the_same_file_twice_keeps_the_chunk_count(tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("RAGFuse answers questions about your documents. " * 30, encoding="utf-8")
+    pipe = _pipeline()
+    pipe.vector_store = _UpsertStore()
+
+    first = pipe.add_documents([str(notes)])
+    pipe.add_documents([str(notes)])
+
+    assert first["chunks_indexed"] > 1
+    assert len(pipe.vector_store.rows) == first["chunks_indexed"]
+
+
+def test_chunk_ids_are_uuids_and_depend_on_the_source():
+    docs = [Document("same text", {"source": "a.txt"}), Document("same text", {"source": "b.txt"})]
+
+    assign_chunk_ids(docs)
+
+    assert docs[0].doc_id != docs[1].doc_id
+    assert all(_uuid.UUID(d.doc_id) for d in docs)
+
+
+def test_repeated_text_in_one_source_keeps_every_chunk():
+    docs = [Document("boilerplate", {"source": "a.txt"}) for _ in range(3)]
+
+    assign_chunk_ids(docs)
+
+    assert len({d.doc_id for d in docs}) == 3
+
+
+def test_an_edit_elsewhere_keeps_the_other_chunk_ids():
+    before = [Document(t, {"source": "a.txt", "chunk_index": i}) for i, t in enumerate(["A", "B", "C"])]
+    after = [Document(t, {"source": "a.txt", "chunk_index": i}) for i, t in enumerate(["A", "new", "B", "C"])]
+
+    assign_chunk_ids(before)
+    assign_chunk_ids(after)
+
+    assert {d.content: d.doc_id for d in before}.items() <= {d.content: d.doc_id for d in after}.items()
+
+
+def test_a_given_doc_id_is_kept():
+    docs = [Document("text", {"source": "a.txt"}, doc_id="mine")]
+
+    assign_chunk_ids(docs)
+
+    assert docs[0].doc_id == "mine"
+
+
+def test_upload_name_decides_the_id_not_the_temp_path(tmp_path):
+    first, second = tmp_path / "tmp1.txt", tmp_path / "tmp2.txt"
+    for path in (first, second):
+        path.write_text("Quarterly report text.", encoding="utf-8")
+    pipe = _pipeline()
+    pipe.vector_store = _UpsertStore()
+
+    pipe.add_documents([str(first)], source_names={str(first): "report.txt"})
+    pipe.add_documents([str(second)], source_names={str(second): "report.txt"})
+
+    assert len(pipe.vector_store.rows) == 1
+
+
+def test_the_same_file_twice_in_one_call_is_stored_once(tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("RAGFuse answers questions about your documents. " * 30, encoding="utf-8")
+    pipe = _pipeline()
+    pipe.vector_store = _UpsertStore()
+
+    report = pipe.add_documents([str(notes), str(notes)])
+
+    assert len(pipe.vector_store.rows) == report["chunks_indexed"] // 2

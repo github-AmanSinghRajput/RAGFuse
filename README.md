@@ -67,6 +67,7 @@ TOKENIZERS_PARALLELISM=false
 ```bash
 # Ingest a file into the default collection
 ragfuse ingest docs/sample.txt
+# Ingesting the same file again updates its chunks; it never stores them twice.
 
 # Or specify collection / persist-dir (recommended to isolate runs)
 ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./chroma_db
@@ -432,8 +433,7 @@ ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"}'
 ## Roadmap
 
 - LLMs (APIs): Anthropic, Gemini, Mistral, Groq, Cohere
-- Weaviate: move to the v4 Python client
-- Dedupe on ingest, chain templates
+- Chain templates
 - Streaming responses: Add streaming support in OpenAI provider (with callbacks)
 - Chroma optimization: Avoid double-embedding by delegating embedding fully to store
 

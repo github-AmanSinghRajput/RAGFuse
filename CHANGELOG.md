@@ -16,12 +16,14 @@ All notable changes to this project will be documented here.
 - The CLI and API close the vector store after every command and request.
 
 ### Fixed
+- Ingesting the same file twice no longer stores its chunks twice ([#5](https://github.com/github-AmanSinghRajput/RAGFuse/issues/5)). Each chunk gets a stable ID made from its source and its text, so Chroma, Pinecone and Weaviate overwrite instead of adding copies. Uploads through the API use the uploaded file name, so uploading the same file again also updates in place.
 - Two `--filter` flags (or a filter with two keys) failed on Chroma with "Expected where to have exactly one operator".
 - Weaviate scores for the `dot` metric were reversed.
 
 ### Upgrading from 1.0
 - Weaviate users: run `pip install -U "ragfuse-ai[weaviate]"`, which upgrades `weaviate-client` to v4. Self-hosted servers must expose the gRPC port (50051) as well as the HTTP port.
 - Weaviate collections created by 1.0 store `source` as words, so text filters on them match words rather than the exact value; RAGFuse logs a warning when that happens. Re-ingest into a new collection for exact matches.
+- Chunks ingested with 1.0 have random IDs, so ingesting the same file again after upgrading adds one more copy. To clean up, run `ragfuse purge --yes` on the collection and ingest your files again.
 - Weaviate lowercases the first letter of metadata field names (`Author` is stored as `author`). Filters accept either spelling.
 
 ## [1.0.0] - 2026-12-17
