@@ -83,6 +83,8 @@ anthropic = ["anthropic>=2.22,<3"]
 gemini = ["google-genai>=3.11,<4"]
 # Qdrant vector store (embedded or server)
 qdrant = ["qdrant-client>=1.20,<2"]
+# OCR for scanned PDF pages and PNG/JPEG images: Docling's layout model plus RapidOCR
+ocr = ["docling[rapidocr]>=2.159,<3"]
 dev = [
     "pytest>=9.0",
     "httpx>=0.28",

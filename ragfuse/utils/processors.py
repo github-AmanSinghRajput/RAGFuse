@@ -1,5 +1,6 @@
 # ragfuse/utils/processors.py
 from __future__ import annotations
+import logging
 from typing import List, Dict, Any, Union
 from pathlib import Path
 
@@ -7,7 +8,12 @@ from pypdf import PdfReader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from ..interfaces import DocumentProcessor
-from ..models import Document
+from ..models import Document, DocumentProcessingError
+from .ocr import IMAGE_SUFFIXES, OCR_INSTALL, default_ocr
+
+logger = logging.getLogger(__name__)
+# Default for the `ocr` argument: use OCR if the `ocr` extra is installed.
+AUTO = object()
 
 try:
     from docx import Document as _DocxDocument
@@ -55,23 +61,47 @@ class TextProcessor(DocumentProcessor):
         return fmt.lower() in {"txt", "text"}
 
 class PDFProcessor(DocumentProcessor):
-    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
+    """Text from each page's text layer; pages without one (scans) are read with OCR when available."""
+
+    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200, ocr: Any = AUTO):
         self.splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
             separators=["\n\n", "\n", " ", ""],
         )
+        self.ocr = default_ocr() if ocr is AUTO else ocr
 
     def process(self, source: Union[str, Path]) -> List[Document]:
         path = Path(source)
         reader = PdfReader(str(path))
-        pages_text = []
+        typed = []
         for page in reader.pages:
             try:
-                pages_text.append(page.extract_text() or "")
+                typed.append(page.extract_text() or "")
             except Exception:
-                pages_text.append("")
-        full_text = "\n".join(pages_text)
+                typed.append("")
+        # Runs of pages with no text layer, as (start, stop) page indexes.
+        scanned = []
+        for index, text in enumerate(typed):
+            if not text.strip():
+                if scanned and scanned[-1][1] == index:
+                    scanned[-1] = (scanned[-1][0], index + 1)
+                else:
+                    scanned.append((index, index + 1))
+        if scanned and self.ocr is None:
+            logger.warning(
+                "%s: %d of %d pages have no text layer (scanned?) and were skipped. "
+                "To read them, install OCR: %s",
+                path, sum(stop - start for start, stop in scanned), len(typed), OCR_INSTALL,
+            )
+            scanned = []
+        pages_text = list(typed)
+        for start, stop in scanned:
+            try:
+                pages_text[start] = self.ocr.read_pdf_pages(path, start, stop)
+            except Exception as e:
+                logger.warning("%s: OCR failed on pages %d-%d: %s", path, start + 1, stop, e)
+        full_text = "\n".join(t for t in pages_text if t.strip())
         chunks = self.splitter.split_text(full_text)
         return [
             Document(
@@ -83,6 +113,34 @@ class PDFProcessor(DocumentProcessor):
 
     def supports_format(self, fmt: str) -> bool:
         return fmt.lower() == "pdf"
+
+class ImageProcessor(DocumentProcessor):
+    """Text from a PNG or JPEG image, read with OCR (needs the `ocr` extra)."""
+
+    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200, ocr: Any = AUTO):
+        self.splitter = RecursiveCharacterTextSplitter(
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            separators=["\n\n", "\n", " ", ""],
+        )
+        self.ocr = default_ocr() if ocr is AUTO else ocr
+
+    def process(self, source: Union[str, Path]) -> List[Document]:
+        path = Path(source)
+        if self.ocr is None:
+            raise DocumentProcessingError(f"{path.name}: reading images needs OCR. Install it with: {OCR_INSTALL}")
+        text = self.ocr.read_image(path)
+        if not text.strip():
+            logger.warning("%s: OCR found no text in this image.", path)
+            return []
+        return [
+            Document(content=c, metadata={"source": str(path), "chunk_index": i})
+            for i, c in enumerate(self.splitter.split_text(text))
+        ]
+
+    def supports_format(self, fmt: str) -> bool:
+        return "." + fmt.lower().lstrip(".") in IMAGE_SUFFIXES
+
 
 class DocxProcessor:
     """

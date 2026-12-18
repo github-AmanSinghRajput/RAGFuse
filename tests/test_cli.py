@@ -109,3 +109,18 @@ def test_alpha_option_rejects_out_of_range(value):
 
     assert result.exit_code != 0
     assert _FakePipeline.configs == []
+
+
+def test_ingest_explains_an_unreadable_file_without_a_traceback(monkeypatch):
+    from ragfuse.models import DocumentProcessingError
+
+    def add_documents(self, paths):
+        raise DocumentProcessingError('note.png: reading images needs OCR. Install it with: pip install "ragfuse-ai[ocr]"')
+
+    monkeypatch.setattr(_FakePipeline, "add_documents", add_documents, raising=False)
+
+    result = CliRunner().invoke(cli.app, ["ingest", "note.png"])
+
+    assert result.exit_code == 1
+    assert 'note.png: reading images needs OCR. Install it with: pip install "ragfuse-ai[ocr]"' in result.output
+    assert "Traceback" not in result.output

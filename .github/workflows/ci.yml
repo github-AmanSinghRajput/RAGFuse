@@ -38,6 +38,26 @@ jobs:
       - name: Run tests
         run: python -m pytest
 
+  ocr:
+    name: OCR with Docling (Python 3.12)
+    runs-on: ubuntu-latest
+    env:
+      # Run the real-engine OCR tests here instead of skipping them.
+      RAGFUSE_TEST_OCR: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          activate-environment: true
+      - name: Install RAGFuse with the OCR extra
+        run: uv pip install -e ".[dev,ocr]"
+      - name: Run the OCR tests with the real engine
+        # The first conversion downloads Docling's models (about 1 GB) from Hugging Face.
+        run: python -m pytest tests/test_ocr.py
+
   package:
     name: Build and check the package
     runs-on: ubuntu-latest
@@ -72,7 +92,7 @@ jobs:
           python-version: "3.12"
           activate-environment: true
       - name: Install RAGFuse with every extra
-        run: uv pip install ".[api,pinecone,weaviate,hf-local,anthropic,gemini,qdrant]"
+        run: uv pip install ".[api,pinecone,weaviate,hf-local,anthropic,gemini,qdrant,ocr]"
       - name: Audit installed packages (OSV and PyPI advisories)
         # Ignored advisories have no fixed release yet; see SECURITY.md for why
         # each one does not reach RAGFuse users. Revisit when a fix ships.

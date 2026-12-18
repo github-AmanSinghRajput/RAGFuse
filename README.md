@@ -17,6 +17,7 @@ pip install ragfuse-ai
 ## Features
 
 - 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone, Weaviate and Qdrant vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
+- 📄 **Scanned PDFs and images**: the optional `ocr` extra reads pages without a text layer, and PNG and JPEG files, with Docling ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
 - 🧱 **Simple pipeline**: `RAGPipeline.add_documents()` → `RAGPipeline.ask()`.
 - 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
 - ⚙️ **Config-first**: Environment variables, YAML, or explicit Python overrides drive providers and options.
@@ -43,6 +44,7 @@ Add extras for what you use:
 | `pinecone` | Pinecone vector store | `pip install "ragfuse-ai[pinecone]"` |
 | `weaviate` | Weaviate vector store | `pip install "ragfuse-ai[weaviate]"` |
 | `qdrant` | Qdrant vector store, embedded or server ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/vector-qdrant.md)) | `pip install "ragfuse-ai[qdrant]"` |
+| `ocr` | Scanned PDF pages and PNG/JPEG images, read with Docling and RapidOCR ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)) | `pip install "ragfuse-ai[ocr]"` |
 | `hf-local` | Local Hugging Face LLM on GPU / Apple Silicon | `pip install "ragfuse-ai[hf-local]"` |
 | `anthropic` | Claude as the LLM ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-anthropic.md)) | `pip install "ragfuse-ai[anthropic]"` |
 | `gemini` | Gemini as the LLM ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-gemini.md)) | `pip install "ragfuse-ai[gemini]"` |
@@ -179,7 +181,7 @@ warning if it is reachable from the network without one.
   - Returns: `{ "status": "ok", "version": "1.0.0" }`
 - `POST /ingest`  
   - Form fields:  
-    - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name)  
+    - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name). To accept `.png` / `.jpg` / `.jpeg`, add them to `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` and install the `ocr` extra ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md))  
     - `collection` (optional): collection/bucket name  
     - `persist_dir` (optional): must match the server's configured Chroma directory
 - `POST /query`
@@ -343,7 +345,7 @@ API security and limits:
 | `RAGFUSE_API_RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window length |
 | `RAGFUSE_API_MAX_UPLOAD_SIZE_MB` | Per-file upload size limit |
 | `RAGFUSE_API_MAX_UPLOAD_FILES` | Max files per ingest request |
-| `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` | Comma-separated upload allowlist |
+| `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` | Comma-separated upload allowlist (default `.txt,.pdf,.docx`; add `.png,.jpg,.jpeg` for images with the `ocr` extra) |
 
 **YAML (optional):** pass it with `--config ragfuse.yaml` on any CLI command.
 
@@ -411,7 +413,8 @@ To report a vulnerability, see [SECURITY.md](https://github.com/github-AmanSingh
     weaviate_store.py        # Weaviate vector store adapter
     qdrant_store.py          # Qdrant vector store adapter
   utils/
-    processors.py            # Text, PDF and DOCX processors
+    processors.py            # Text, PDF, DOCX and image processors
+    ocr.py                   # OCR for scanned pages and images (Docling)
   config.py                  # RAGConfig
   interfaces.py              # Provider ABCs
   models.py                  # Dataclasses & exceptions

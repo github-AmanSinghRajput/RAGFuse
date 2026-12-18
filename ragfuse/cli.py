@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .config import RAGConfig
 from .filters import FilterError, normalize
+from .models import DocumentProcessingError
 from .pipeline import RAGPipeline
 
 app = typer.Typer(help="RAGFuse CLI — ingest docs and ask questions over them.")
@@ -71,7 +72,7 @@ def build_server_config(
 
 @app.command()
 def ingest(
-    paths: List[str] = typer.Argument(..., help="One or more file paths (txt/pdf/docx) or raw strings."),
+    paths: List[str] = typer.Argument(..., help="One or more file paths (txt/pdf/docx, or png/jpg with the ocr extra) or raw strings."),
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
     collection: Optional[str] = typer.Option(None, "--collection", "-n", help="Vector-store collection name."),
     persist_dir: Optional[str] = typer.Option(None, "--persist-dir", "-p", help="Chroma persist directory."),
@@ -80,8 +81,12 @@ def ingest(
     Ingest documents into the configured vector store.
     """
     cfg = build_config(config, collection, persist_dir)
-    with RAGPipeline(cfg) as pipe:
-        report = pipe.add_documents(paths)
+    try:
+        with RAGPipeline(cfg) as pipe:
+            report = pipe.add_documents(paths)
+    except DocumentProcessingError as exc:
+        typer.echo(f"Could not ingest: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
     typer.echo(report)
 
 @app.command()

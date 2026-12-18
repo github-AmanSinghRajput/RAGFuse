@@ -310,3 +310,19 @@ def test_persist_upload_rejects_signature_mismatch(temps):
 
     assert exc.value.status_code == 400
     assert exc.value.detail == "Uploaded file content does not match its extension."
+
+
+def test_persist_upload_refuses_images_when_the_server_has_no_ocr(temps, monkeypatch):
+    server = _load_server_module()
+    monkeypatch.setattr(server, "ocr_available", lambda: False)
+    cfg = SimpleNamespace(
+        api=SimpleNamespace(allowed_upload_extensions=[".txt", ".png"], max_upload_size_mb=10)
+    )
+    upload = _FakeUploadFile("scan.png", [b"\x89PNG\r\n\x1a\n...."])
+
+    with pytest.raises(_FakeHTTPException) as exc:
+        asyncio.run(server._persist_upload(upload, cfg, temps=temps))
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == "Image uploads need OCR, which is not installed on this server."
+    assert temps == []  # refused before anything was saved

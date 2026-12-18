@@ -15,6 +15,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from ..pipeline import RAGPipeline
 from ..filters import FilterError, normalize
+from ..utils.ocr import IMAGE_SUFFIXES, ocr_available
 from .. import __version__
 
 app = FastAPI(title="RAGFuse API")
@@ -37,6 +38,9 @@ _UPLOAD_CHUNK_SIZE = 1024 * 1024
 _FILE_SIGNATURES: Dict[str, bytes] = {
     ".pdf": b"%PDF",
     ".docx": b"PK",
+    ".png": b"\x89PNG\r\n\x1a\n",
+    ".jpg": b"\xff\xd8\xff",
+    ".jpeg": b"\xff\xd8\xff",
 }
 
 
@@ -263,6 +267,11 @@ async def _persist_upload(
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported file type: {suffix or '[missing extension]'}.",
+        )
+    if suffix in IMAGE_SUFFIXES and not ocr_available():
+        raise HTTPException(
+            status_code=400,
+            detail="Image uploads need OCR, which is not installed on this server.",
         )
 
     max_bytes = cfg.api.max_upload_size_mb * 1024 * 1024

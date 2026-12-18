@@ -14,7 +14,8 @@ from .providers.registry import (
     create_vector_store,
     create_llm_provider,
 )
-from .utils.processors import TextProcessor, PDFProcessor, DocxProcessor, is_existing_file
+from .utils.ocr import IMAGE_SUFFIXES, default_ocr
+from .utils.processors import TextProcessor, PDFProcessor, DocxProcessor, ImageProcessor, is_existing_file
 
 # Namespace for chunk IDs: the same source and text always give the same ID.
 CHUNK_ID_NAMESPACE = uuid.UUID("5d0f6c1e-2a4b-4f8e-9c3d-7b1a0e6f2d48")
@@ -66,8 +67,10 @@ class RAGPipeline:
         # Processors
         proc_cfg = self.config.processing
         self.text_processor = TextProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
-        self.pdf_processor = PDFProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
+        ocr = default_ocr()  # one reader for PDFs and images; its engine loads on first use
+        self.pdf_processor = PDFProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap, ocr=ocr)
         self.docx_processor = DocxProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
+        self.image_processor = ImageProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap, ocr=ocr)
 
     # ------------- Ingestion -------------
 
@@ -78,6 +81,8 @@ class RAGPipeline:
                 return self.pdf_processor.process(p)
             elif p.suffix.lower() == ".docx":                      
                 return self.docx_processor.process(p)
+            elif p.suffix.lower() in IMAGE_SUFFIXES:
+                return self.image_processor.process(p)
             elif p.suffix.lower() in {".txt", ".text"}:
                 return self.text_processor.process(p)
             else:
