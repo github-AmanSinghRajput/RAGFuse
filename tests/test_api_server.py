@@ -1,5 +1,6 @@
 import asyncio
 import importlib
+import os
 import sys
 import types
 from types import SimpleNamespace
@@ -267,7 +268,17 @@ def test_authorize_request_enforces_rate_limit():
     assert exc.value.detail == "Rate limit exceeded."
 
 
-def test_persist_upload_rejects_oversized_file():
+@pytest.fixture
+def temps():
+    """Temp files _persist_upload opened; closed and deleted like the /ingest endpoint does."""
+    opened = []
+    yield opened
+    for tf in opened:
+        tf.close()
+        os.unlink(tf.name)
+
+
+def test_persist_upload_rejects_oversized_file(temps):
     server = _load_server_module()
     cfg = SimpleNamespace(
         api=SimpleNamespace(
@@ -278,13 +289,13 @@ def test_persist_upload_rejects_oversized_file():
     upload = _FakeUploadFile("large.txt", [b"a" * (1024 * 1024 + 1)])
 
     with pytest.raises(_FakeHTTPException) as exc:
-        asyncio.run(server._persist_upload(upload, cfg, temps=[]))
+        asyncio.run(server._persist_upload(upload, cfg, temps=temps))
 
     assert exc.value.status_code == 413
     assert exc.value.detail == "Upload exceeds 1 MB limit."
 
 
-def test_persist_upload_rejects_signature_mismatch():
+def test_persist_upload_rejects_signature_mismatch(temps):
     server = _load_server_module()
     cfg = SimpleNamespace(
         api=SimpleNamespace(
@@ -295,7 +306,7 @@ def test_persist_upload_rejects_signature_mismatch():
     upload = _FakeUploadFile("bad.pdf", [b"not-a-pdf"])
 
     with pytest.raises(_FakeHTTPException) as exc:
-        asyncio.run(server._persist_upload(upload, cfg, temps=[]))
+        asyncio.run(server._persist_upload(upload, cfg, temps=temps))
 
     assert exc.value.status_code == 400
     assert exc.value.detail == "Uploaded file content does not match its extension."

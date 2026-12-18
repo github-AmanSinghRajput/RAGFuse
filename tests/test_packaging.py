@@ -77,3 +77,25 @@ def test_api_listens_on_this_machine_only_by_default(monkeypatch):
 
     assert RAGConfig().api.host == "127.0.0.1"
     assert RAGConfig().api.trust_proxy_headers is False
+
+
+def test_old_weaviate_client_gets_an_upgrade_hint(monkeypatch):
+    """A 1.0 user who upgrades ragfuse-ai alone still has weaviate-client 3."""
+    import types
+
+    from ragfuse.models import ConfigurationError
+    from ragfuse.providers.registry import create_vector_store
+
+    old = types.ModuleType("weaviate")
+    old.__version__ = "3.26.7"  # v3 has no weaviate.classes
+    monkeypatch.setitem(sys.modules, "weaviate", old)
+    for name in [n for n in sys.modules if n.startswith("weaviate.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.delitem(sys.modules, "ragfuse.retrievers.weaviate_store", raising=False)
+    cfg = RAGConfig(vector_store={"provider": "weaviate", "weaviate_url": "http://localhost:8080"})
+
+    with pytest.raises(ConfigurationError) as err:
+        create_vector_store(cfg, embedding_provider=None)
+
+    assert "weaviate-client 4" in str(err.value)
+    assert 'pip install -U "ragfuse-ai[weaviate]"' in str(err.value)

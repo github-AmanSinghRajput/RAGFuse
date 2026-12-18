@@ -26,7 +26,14 @@ def create_embedding_provider(cfg: RAGConfig) -> EmbeddingProvider:
     raise ConfigurationError(f"Unsupported embedding provider: {provider}")
 
 
-def _missing_extra(store: str, extra: str, exc: ModuleNotFoundError) -> ConfigurationError:
+def _missing_extra(store: str, extra: str, exc: ImportError) -> ConfigurationError:
+    old_client = not isinstance(exc, ModuleNotFoundError) or (exc.name or "").startswith("weaviate.")
+    if extra == "weaviate" and old_client:
+        # weaviate imports but its v4 API doesn't: weaviate-client 3, as RAGFuse 1.0 installed.
+        return ConfigurationError(
+            "RAGFuse needs weaviate-client 4, and an older one is installed. "
+            'Upgrade it with: pip install -U "ragfuse-ai[weaviate]"'
+        )
     return ConfigurationError(
         f'{store} support is not installed. Install it with: pip install "ragfuse-ai[{extra}]"'
     )
@@ -74,18 +81,20 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
         if not cfg.vector_store.weaviate_url:
             raise ConfigurationError("Weaviate selected but VECTOR_STORE_WEAVIATE_URL is missing.")
 
-        class_name = cfg.vector_store.weaviate_class or f"RAGFuse_{cfg.vector_store.collection}"
-
         try:
-            from ..retrievers.weaviate_store import WeaviateStore
-        except ModuleNotFoundError as exc:
+            from ..retrievers.weaviate_store import WeaviateStore, weaviate_collection_name
+        except ImportError as exc:
             raise _missing_extra("Weaviate", "weaviate", exc) from exc
         return WeaviateStore(
             url=cfg.vector_store.weaviate_url,
             api_key=cfg.vector_store.weaviate_api_key,
-            class_name=class_name,
+            collection_name=weaviate_collection_name(
+                cfg.vector_store.collection, cfg.vector_store.weaviate_class
+            ),
             metric="cosine",
-        )    
+            grpc_host=cfg.vector_store.weaviate_grpc_host,
+            grpc_port=cfg.vector_store.weaviate_grpc_port,
+        )
 
     raise ConfigurationError(f"Unsupported vector store provider: {provider}")
 

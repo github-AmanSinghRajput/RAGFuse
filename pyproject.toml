@@ -69,8 +69,11 @@ api = [
 ]
 pinecone = ["pinecone>=5,<12"]
 weaviate = [
-    "weaviate-client>=3.26.7,<4",
+    # v4 client (collections API, gRPC). 4.25 is the release RAGFuse is tested against.
+    "weaviate-client>=4.25,<5",
     "authlib>=1.9.1",
+    # weaviate-client allows protobuf 4.21.6+; 6.33.5 is the first with every protobuf fix.
+    "protobuf>=6.33.5",
 ]
 # Local text generation with `llm.provider = huggingface_local`
 hf-local = ["accelerate>=1.0"]

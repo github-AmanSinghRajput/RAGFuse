@@ -1,280 +1,441 @@
-from __future__ import annotations
-from typing import Any, Dict, List, Optional, Tuple
-from uuid import uuid4
+# ragfuse/retrievers/weaviate_store.py
+"""
+Weaviate vector store on the v4 Python client (collections API, HTTP + gRPC).
 
-from weaviate import Client, AuthApiKey
+RAGFuse makes the embeddings and hands Weaviate the vectors ("self-provided"),
+so the embedding model stays swappable. Each RAGFuse collection is one Weaviate
+collection named ``RAGFuse_<collection>``. Collections written by RAGFuse 1.0
+use the same names and properties and keep working.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import uuid
+from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import urlparse
+
+import weaviate
+from weaviate.classes.config import Configure, DataType, Property, Tokenization, VectorDistances
+from weaviate.classes.data import DataObject
+from weaviate.classes.init import AdditionalConfig, Auth, Timeout
+from weaviate.classes.query import Filter, HybridFusion, MetadataQuery
 from weaviate.exceptions import WeaviateBaseError
 
+from ..filters import normalize
 from ..interfaces import VectorStore
 from ..models import Document, VectorStoreError
 
+logger = logging.getLogger("ragfuse.weaviate")
 
-def _sanitize_metadata(meta: Dict[str, Any]) -> Dict[str, Any]:
+DEFAULT_GRPC_PORT = 50051
+DEFAULT_ALPHA = 0.5
+CLOUD_SUFFIXES = (".weaviate.cloud", ".weaviate.network")
+# Stable ids for chunks whose doc_id is not already a UUID.
+RAGFUSE_NAMESPACE = uuid.UUID("6f1d3a52-5b7e-4c1a-9a0e-2c4b8f7d9e10")
+
+_METRICS = {
+    "cosine": VectorDistances.COSINE,
+    "dot": VectorDistances.DOT,
+    "l2-squared": VectorDistances.L2_SQUARED,
+}
+_PROPERTY_NAME = re.compile(r"^[_A-Za-z][_0-9A-Za-z]*$")
+_RESERVED = {"text", "id", "_id", "vector", "_additional"}
+_TEXT_TYPES = (DataType.TEXT, DataType.TEXT_ARRAY)
+_BASE_PROPERTIES = (
+    # The chunk itself: split into words, searched by keyword in hybrid search.
+    Property(name="text", data_type=DataType.TEXT, tokenization=Tokenization.WORD),
+    Property(name="source", data_type=DataType.TEXT, tokenization=Tokenization.FIELD),
+    Property(name="chunk_index", data_type=DataType.INT),
+)
+_OPERATORS = {
+    "$eq": "equal",
+    "$ne": "not_equal",
+    "$gt": "greater_than",
+    "$gte": "greater_or_equal",
+    "$lt": "less_than",
+    "$lte": "less_or_equal",
+    "$in": "contains_any",
+    "$nin": "contains_none",
+}
+_warned: Set[str] = set()
+
+
+def _warn_once(key: str, message: str) -> None:
+    if key not in _warned:
+        _warned.add(key)
+        logger.warning(message)
+
+
+# ---------------------------------------------------------------- helpers
+
+def weaviate_collection_name(collection: str, override: Optional[str] = None) -> str:
+    """``RAGFuse_<collection>`` with '-' as '_' (Weaviate names allow letters, digits and '_')."""
+    if override:
+        return override
+    return "RAGFuse_" + collection.replace("-", "_")
+
+
+def connect(
+    url: str,
+    api_key: Optional[str] = None,
+    grpc_host: Optional[str] = None,
+    grpc_port: Optional[int] = None,
+) -> "weaviate.WeaviateClient":
     """
-    We store three simple properties:
-      - text: the chunk string (set during upsert)
-      - source: string
-      - chunk_index: int
+    Open a v4 client. ``*.weaviate.cloud`` URLs go to Weaviate Cloud; any other
+    URL is a self-hosted server reached over HTTP plus gRPC (default port 50051).
     """
-    clean: Dict[str, Any] = {}
-    if not meta:
-        return clean
-    src = meta.get("source")
-    if isinstance(src, str):
-        clean["source"] = src
-    ci = meta.get("chunk_index")
-    if isinstance(ci, int):
-        clean["chunk_index"] = ci
-    return clean
+    parsed = urlparse(url or "")
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise VectorStoreError(
+            "Weaviate URL must look like http://localhost:8080 or "
+            f"https://<cluster>.weaviate.cloud, got {url!r}."
+        )
+    auth = Auth.api_key(api_key) if api_key else None
+    timeouts = AdditionalConfig(timeout=Timeout(init=10, query=60, insert=120))
 
-
-def _build_where(filters: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """
-    Translate a minimal filter dict to a Weaviate `where` object.
-
-    Supported shapes:
-      - {"source": "docs/sample.txt"}
-      - {"source": {"in": ["a", "b"]}}
-      - {"chunk_index": 0}
-
-    Returns a dict usable in .with_where(...) or None.
-    """
-    if not filters:
-        return None
-
-    # special keys (we don't send them to where)
-    special = {"query_text"}
-    simple = {k: v for k, v in filters.items() if k not in special}
-    if not simple:
-        return None
-
-    clauses: List[Dict[str, Any]] = []
-    for key, val in simple.items():
-        if isinstance(val, dict) and "in" in val and isinstance(val["in"], list):
-            clauses.append(
-                {
-                    "path": [key],
-                    "operator": "ContainsAny",
-                    "valueTextArray": [str(x) for x in val["in"]],
-                }
+    if parsed.hostname.endswith(CLOUD_SUFFIXES):
+        if auth is None:
+            raise VectorStoreError(
+                "Weaviate Cloud needs an API key: set RAGFUSE_VECTOR_STORE_WEAVIATE_API_KEY."
             )
-        elif isinstance(val, (str, int, float, bool)):
-            node: Dict[str, Any] = {"path": [key]}
-            if isinstance(val, str):
-                node.update({"operator": "Equal", "valueText": val})
-            elif isinstance(val, bool):
-                node.update({"operator": "Equal", "valueBoolean": val})
-            elif isinstance(val, int):
-                node.update({"operator": "Equal", "valueInt": val})
-            else:
-                node.update({"operator": "Equal", "valueNumber": float(val)})
-            clauses.append(node)
-        # else: ignore unsupported types
+        try:
+            return weaviate.connect_to_weaviate_cloud(
+                cluster_url=url, auth_credentials=auth, additional_config=timeouts
+            )
+        except Exception as e:
+            raise VectorStoreError(f"Could not connect to Weaviate Cloud at {url}: {e}") from e
 
-    if not clauses:
+    secure = parsed.scheme == "https"
+    g_host = grpc_host or parsed.hostname
+    g_port = grpc_port or DEFAULT_GRPC_PORT
+    try:
+        return weaviate.connect_to_custom(
+            http_host=parsed.hostname,
+            http_port=parsed.port or (443 if secure else 80),
+            http_secure=secure,
+            grpc_host=g_host,
+            grpc_port=g_port,
+            grpc_secure=secure,
+            auth_credentials=auth,
+            additional_config=timeouts,
+        )
+    except Exception as e:
+        raise VectorStoreError(
+            f"Could not connect to Weaviate at {url} (gRPC {g_host}:{g_port}). "
+            "Check that the server is running and that both its HTTP port and its "
+            f"gRPC port are reachable. Details: {e}"
+        ) from e
+
+
+def infer_data_type(value: Any) -> Optional[DataType]:
+    """The Weaviate type for a metadata value, or None when it can't be stored."""
+    if isinstance(value, bool):  # before int: True is an int in Python
+        return DataType.BOOL
+    if isinstance(value, int):
+        return DataType.INT
+    if isinstance(value, float):
+        return DataType.NUMBER
+    if isinstance(value, str):
+        return DataType.TEXT
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+        return DataType.TEXT_ARRAY
+    return None
+
+
+def property_name(key: str) -> str:
+    """The name Weaviate stores a field under: it lowercases the first letter (Author -> author)."""
+    return key[:1].lower() + key[1:]
+
+
+def storable_metadata(metadata: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    The metadata Weaviate can store, keyed by Weaviate property name.
+    Other fields are skipped, with one warning per field.
+    """
+    out: Dict[str, Any] = {}
+    for key, value in (metadata or {}).items():
+        if value is None:
+            continue
+        if not isinstance(key, str) or not _PROPERTY_NAME.match(key) or property_name(key) in _RESERVED:
+            _warn_once(f"name:{key}", f"Weaviate: metadata field {key!r} can't be a Weaviate property name; skipped.")
+            continue
+        if infer_data_type(value) is None:
+            _warn_once(
+                f"type:{key}",
+                f"Weaviate: metadata field {key!r} is not text, a number, a boolean or a list of text; skipped.",
+            )
+            continue
+        out[property_name(key)] = value
+    return out
+
+
+def to_weaviate_filter(normalized: Optional[Dict[str, Any]]):
+    """Translate a filter from ``ragfuse.filters.normalize`` into a Weaviate filter."""
+    if not normalized:
         return None
+    ((key, value),) = normalized.items()
+    if key == "$and":
+        return Filter.all_of([to_weaviate_filter(c) for c in value])
+    if key == "$or":
+        return Filter.any_of([to_weaviate_filter(c) for c in value])
+    ((op, arg),) = value.items()
+    return getattr(Filter.by_property(property_name(key)), _OPERATORS[op])(arg)
 
-    if len(clauses) == 1:
-        return clauses[0]
-    return {"operator": "And", "operands": clauses}
 
+def filter_fields(normalized: Optional[Dict[str, Any]]) -> Set[str]:
+    """Every metadata field a normalized filter names."""
+    if not normalized:
+        return set()
+    ((key, value),) = normalized.items()
+    if key in ("$and", "$or"):
+        return set().union(*(filter_fields(c) for c in value))
+    return {property_name(key)}
+
+
+def score_from_distance(metric: str, distance: float) -> float:
+    """Turn a Weaviate distance into a score where higher means more similar."""
+    if metric == "cosine":
+        return 1.0 - distance
+    if metric in ("dot", "l2-squared"):
+        # Weaviate's dot "distance" is the negative dot product; l2 grows with distance.
+        return -distance
+    raise ValueError(f"Unknown distance metric {metric!r}; use cosine, dot or l2-squared.")
+
+
+def object_uuid(doc_id: Optional[str]) -> str:
+    """Keep UUID ids, map any other id to a stable uuid5, and make a new one when there is none."""
+    if doc_id is None:
+        return str(uuid.uuid4())
+    try:
+        return str(uuid.UUID(str(doc_id)))
+    except ValueError:
+        return str(uuid.uuid5(RAGFUSE_NAMESPACE, str(doc_id)))
+
+
+def _fits(value: Any, data_type: DataType) -> bool:
+    found = infer_data_type(value)
+    return found == data_type or (found == DataType.INT and data_type == DataType.NUMBER)
+
+
+# ---------------------------------------------------------------- store
 
 class WeaviateStore(VectorStore):
     """
-    Weaviate adapter (BYO vectors).
-    - Auto-creates the class with `vectorizer: "none"`.
-    - Supports pure vector and hybrid (BM25+vector) search.
-      To trigger hybrid, pass filters={"query_text": "<raw user query>"}.
+    Weaviate adapter (you bring the vectors) with hybrid search.
+
+    Give ``similarity_search`` a ``query_text`` for hybrid (keywords + meaning)
+    search; ``alpha`` sets the balance: 0 = keywords only, 1 = meaning only.
     """
+
+    supports_hybrid = True
 
     def __init__(
         self,
         url: str,
-        api_key: Optional[str],
-        class_name: str = "RAGFuseDoc",
-        metric: str = "cosine",   # cosine | dot | l2-squared
+        api_key: Optional[str] = None,
+        collection_name: str = "RAGFuse_default",
+        metric: str = "cosine",
         batch_size: int = 64,
+        grpc_host: Optional[str] = None,
+        grpc_port: Optional[int] = None,
     ) -> None:
-        try:
-            auth = AuthApiKey(api_key) if api_key else None
-            self.client = Client(url=url, auth_client_secret=auth)
-        except Exception as e:
-            raise VectorStoreError(f"Weaviate client init failed: {e}") from e
-
-        self.class_name = class_name
+        if metric not in _METRICS:
+            raise VectorStoreError(f"Unknown distance metric {metric!r}; use cosine, dot or l2-squared.")
+        self.collection_name = collection_name
         self.metric = metric
-        self.batch_size = batch_size
-        self.supports_hybrid = True  # 👈 let callers know we can do BM25+vector
-        self._ensure_class()
-
-    def _ensure_class(self) -> None:
+        self.batch_size = max(1, int(batch_size))
+        self.client = connect(url, api_key, grpc_host, grpc_port)
         try:
-            schema = self.client.schema.get()
-            classes = {c["class"] for c in schema.get("classes", [])}
-            if self.class_name in classes:
-                return
+            self._ensure_collection()
+        except Exception:
+            self.close()
+            raise
 
-            class_obj = {
-                "class": self.class_name,
-                "description": "RAGFuse chunk storage (BYO vectors)",
-                "vectorizer": "none",  # we provide embeddings ourselves
-                "vectorIndexType": "hnsw",
-                "vectorIndexConfig": {
-                    "distance": self.metric,  # "cosine" | "dot" | "l2-squared"
-                },
-                "invertedIndexConfig": {"bm25": {"b": 0.75, "k1": 1.2}},
-                "properties": [
-                    {"name": "text", "dataType": ["text"]},
-                    {"name": "source", "dataType": ["text"]},
-                    {"name": "chunk_index", "dataType": ["int"]},
-                ],
-            }
-            self.client.schema.create_class(class_obj)
+    # ---- schema
+
+    def _ensure_collection(self) -> None:
+        try:
+            if not self.client.collections.exists(self.collection_name):
+                try:
+                    self.client.collections.create(
+                        self.collection_name,
+                        description="RAGFuse chunks (vectors made by RAGFuse)",
+                        properties=list(_BASE_PROPERTIES),
+                        vector_config=Configure.Vectors.self_provided(
+                            vector_index_config=Configure.VectorIndex.hnsw(
+                                distance_metric=_METRICS[self.metric]
+                            )
+                        ),
+                        inverted_index_config=Configure.inverted_index(bm25_b=0.75, bm25_k1=1.2),
+                    )
+                except WeaviateBaseError:
+                    if not self.client.collections.exists(self.collection_name):
+                        raise  # not a race with another process creating it
+            self.collection = self.client.collections.use(self.collection_name)
+            self._load_properties()
         except WeaviateBaseError as e:
-            raise VectorStoreError(f"Weaviate ensure schema failed: {e}") from e
-        except Exception as e:
-            raise VectorStoreError(f"Weaviate ensure schema unexpected error: {e}") from e
+            raise VectorStoreError(f"Weaviate collection {self.collection_name!r} setup failed: {e}") from e
 
-    # ---------- VectorStore interface ----------
+    def _load_properties(self) -> None:
+        config = self.collection.config.get()
+        self._properties: Dict[str, DataType] = {p.name: p.data_type for p in config.properties}
+        # Text fields split into words (collections made by RAGFuse 1.0) can't match exact values.
+        self._word_fields: Set[str] = {
+            p.name
+            for p in config.properties
+            if p.name != "text" and p.data_type in _TEXT_TYPES and p.tokenization == Tokenization.WORD
+        }
+
+    def _warn_about_word_filters(self, fields: Set[str]) -> None:
+        for field in sorted(fields & self._word_fields):
+            _warn_once(
+                f"words:{self.collection_name}:{field}",
+                f"Weaviate: {self.collection_name}.{field} was created by RAGFuse 1.0 and stores words, "
+                f"so filters on {field!r} match words rather than the exact value. To get exact matches, "
+                "re-ingest into a new collection (RAGFUSE_VECTOR_STORE_COLLECTION).",
+            )
+
+    def _properties_for(self, metadata: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        props: Dict[str, Any] = {}
+        for key, value in storable_metadata(metadata).items():
+            if key not in self._properties:
+                data_type = infer_data_type(value)
+                # Text metadata matches as one whole value, so filters compare exact strings.
+                tokenization = Tokenization.FIELD if data_type in _TEXT_TYPES else None
+                try:
+                    self.collection.config.add_property(
+                        Property(name=key, data_type=data_type, tokenization=tokenization)
+                    )
+                except WeaviateBaseError:
+                    pass  # another ingest may have added it; the reload below tells
+                self._load_properties()
+            existing = self._properties.get(key)
+            if existing is None or not _fits(value, existing):
+                _warn_once(
+                    f"mismatch:{self.collection_name}:{key}",
+                    f"Weaviate: metadata field {key!r} does not match the type already stored "
+                    f"in {self.collection_name} ({existing}); skipped for those chunks.",
+                )
+                continue
+            props[key] = value
+        return props
+
+    # ---- VectorStore interface
 
     def add_documents(self, documents: List[Document], embeddings: List[List[float]]) -> None:
         if len(documents) != len(embeddings):
             raise VectorStoreError("documents and embeddings lengths do not match")
+        failures: List[str] = []
         try:
-            self.client.batch.configure(batch_size=self.batch_size, dynamic=True)
-            with self.client.batch as batch:
-                for doc, vec in zip(documents, embeddings):
-                    props = _sanitize_metadata(doc.metadata or {})
-                    props["text"] = doc.content  # for BM25/hybrid
-                    batch.add_data_object(
-                        data_object=props,
-                        class_name=self.class_name,
-                        uuid=doc.doc_id or str(uuid4()),
-                        vector=vec,  # BYO vector
-                    )
+            objects = []
+            for doc, vec in zip(documents, embeddings):
+                props = self._properties_for(doc.metadata)
+                props["text"] = doc.content
+                objects.append(DataObject(properties=props, uuid=object_uuid(doc.doc_id), vector=vec))
+            for start in range(0, len(objects), self.batch_size):
+                result = self.collection.data.insert_many(objects[start:start + self.batch_size])
+                failures.extend(err.message for err in result.errors.values())
         except WeaviateBaseError as e:
-            raise VectorStoreError(f"Weaviate upsert failed: {e}") from e
-        except Exception as e:
-            raise VectorStoreError(f"Weaviate upsert unexpected error: {e}") from e
+            raise VectorStoreError(f"Weaviate insert failed: {e}") from e
+        if failures:
+            raise VectorStoreError(
+                f"{len(failures)} of {len(documents)} chunks failed to store in Weaviate: {failures[0]}"
+            )
 
     def similarity_search(
         self,
         query_embedding: List[float],
         k: int = 5,
         filters: Optional[Dict[str, Any]] = None,
+        *,
+        query_text: Optional[str] = None,
+        alpha: Optional[float] = None,
     ) -> List[Tuple[Document, float]]:
-        """
-        - Pure vector: default (nearVector)
-        - Hybrid: pass filters={"query_text": "<user query>"} to use BM25+vector.
-        Mapping distance->score:
-          - cosine: score = 1 - distance
-          - dot:    score = distance
-          - l2:     score = -distance
-        """
-        filters = filters or {}
+        if filters and "query_text" in filters:
+            # RAGFuse 1.0 sent the hybrid question inside filters.
+            filters = dict(filters)
+            legacy = filters.pop("query_text")
+            query_text = query_text or legacy
+        where = normalize(filters)
 
+        fields = filter_fields(where)
         try:
-            query_text = (filters or {}).get("query_text")
-            where_clause = _build_where(filters)
-
+            if fields - set(self._properties):
+                self._load_properties()  # another process may have added the field
+                if fields - set(self._properties):
+                    return []  # no chunk has that field, so nothing matches (as on Chroma)
+            self._warn_about_word_filters(fields)
             if query_text:
-                q = (
-                    self.client.query
-                    .get(self.class_name, ["text", "source", "chunk_index"])
-                    .with_hybrid(query=query_text, vector=query_embedding, alpha=0.5)
-                    .with_limit(k)
-                    .with_additional(["distance", "score", "id"])   # <-- add "score"
+                res = self.collection.query.hybrid(
+                    query=query_text,
+                    query_properties=["text"],  # keywords come from the chunk, not file names
+                    vector=query_embedding,
+                    alpha=DEFAULT_ALPHA if alpha is None else float(alpha),
+                    limit=int(k),
+                    filters=to_weaviate_filter(where),
+                    fusion_type=HybridFusion.RELATIVE_SCORE,
+                    return_metadata=MetadataQuery(score=True),
                 )
             else:
-                q = (
-                    self.client.query
-                    .get(self.class_name, ["text", "source", "chunk_index"])
-                    .with_near_vector({"vector": query_embedding})
-                    .with_limit(k)
-                    .with_additional(["distance", "score", "id"])   # <-- add "score"
+                res = self.collection.query.near_vector(
+                    near_vector=query_embedding,
+                    limit=int(k),
+                    filters=to_weaviate_filter(where),
+                    return_metadata=MetadataQuery(distance=True),
                 )
-
-            if where_clause:
-                q = q.with_where(where_clause)
-
-            res = q.do()
-            items = res.get("data", {}).get("Get", {}).get(self.class_name, []) or []
-
-            out: List[Tuple[Document, float]] = []
-            for it in items:
-                text = it.get("text", "")
-                meta: Dict[str, Any] = {}
-                if isinstance(it.get("source"), str):
-                    meta["source"] = it["source"]
-                if isinstance(it.get("chunk_index"), int):
-                    meta["chunk_index"] = it["chunk_index"]
-
-                add = it.get("_additional", {}) or {}
-                _id = add.get("id")
-
-                dist_raw = add.get("distance", None)
-                score_raw = add.get("score", None)   # present in hybrid
-
-                # Normalize to "score" where higher = better
-                if dist_raw is not None:
-                    dist = float(dist_raw)
-                    if self.metric == "cosine":
-                        score = 1.0 - dist
-                    elif self.metric == "dot":
-                        score = float(dist)
-                    else:  # l2-squared
-                        score = -float(dist)
-                elif score_raw is not None:
-                    # Hybrid: Weaviate returns a relevance "score" in [0,1] (higher=better)
-                    score = float(score_raw)
-                else:
-                    score = 0.0  # ultra defensive fallback
-
-                doc = Document(content=text, metadata=meta, doc_id=_id, source=meta.get("source"))
-                out.append((doc, score))
-            return out
-
         except WeaviateBaseError as e:
             raise VectorStoreError(f"Weaviate query failed: {e}") from e
-        except Exception as e:
-            raise VectorStoreError(f"Weaviate query unexpected error: {e}") from e
+
+        out: List[Tuple[Document, float]] = []
+        for obj in res.objects:
+            meta = {key: value for key, value in (obj.properties or {}).items() if value is not None}
+            text = meta.pop("text", "")
+            if query_text:
+                score = float(obj.metadata.score or 0.0)
+            else:
+                score = score_from_distance(self.metric, float(obj.metadata.distance or 0.0))
+            out.append((Document(content=text, metadata=meta, doc_id=str(obj.uuid), source=meta.get("source")), score))
+        return out
 
     def delete_documents(self, document_ids: List[str]) -> None:
+        if not document_ids:
+            return
         try:
-            for uid in document_ids:
-                self.client.data_object.delete(uuid=uid, class_name=self.class_name)
+            self.collection.data.delete_many(
+                where=Filter.by_id().contains_any([object_uuid(i) for i in document_ids])
+            )
         except WeaviateBaseError as e:
             raise VectorStoreError(f"Weaviate delete failed: {e}") from e
-        except Exception as e:
-            raise VectorStoreError(f"Weaviate delete unexpected error: {e}") from e
 
-    # Optional method, used by CLI/API "purge"
     def purge_all(self) -> None:
-        """Dangerous: drop class if present, then recreate it to keep store usable."""
+        """Delete the whole collection, then recreate it empty so the store stays usable."""
         try:
-            self.client.schema.delete_class(self.class_name)
-        except WeaviateBaseError:
-            # Class may not exist; ignore
-            pass
-        finally:
-            # Ensure the class exists after purge
-            self._ensure_class()
+            self.client.collections.delete(self.collection_name)
+        except WeaviateBaseError as e:
+            raise VectorStoreError(f"Weaviate purge failed: {e}") from e
+        self._ensure_collection()
 
     def get_collection_stats(self) -> Dict[str, Any]:
+        stats: Dict[str, Any] = {
+            "collection": self.collection_name,
+            "class": self.collection_name,  # the 1.0 key
+            "metric": self.metric,
+        }
         try:
-            agg = (
-                self.client.query
-                .aggregate(self.class_name)
-                .with_meta_count()
-                .do()
-            )
-            count = (
-                agg.get("data", {})
-                .get("Aggregate", {})
-                .get(self.class_name, [{}])[0]
-                .get("meta", {})
-                .get("count", 0)
-            )
-            return {"class": self.class_name, "count": count, "metric": self.metric}
-        except Exception:
-            return {"class": self.class_name, "count": None, "metric": self.metric}
+            stats["count"] = self.collection.aggregate.over_all(total_count=True).total_count
+        except WeaviateBaseError:
+            stats["count"] = None
+        return stats
+
+    def close(self) -> None:
+        client, self.client = getattr(self, "client", None), None
+        if client is not None:
+            try:
+                client.close()
+            except Exception:  # closing must never raise
+                pass
+
+    def __del__(self) -> None:  # last resort for callers that never close
+        self.close()
