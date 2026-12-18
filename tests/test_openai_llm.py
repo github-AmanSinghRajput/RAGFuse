@@ -72,3 +72,26 @@ def test_openai_uses_custom_base_url(monkeypatch):
     OpenAILLM(api_key="x", model="qwen2.5-7b-instruct", base_url="http://lmstudio.local:1234/v1")
 
     assert captured == {"api_key": "x", "base_url": "http://lmstudio.local:1234/v1"}
+
+
+def test_hosted_openai_compatible_settings_reach_the_client(monkeypatch):
+    """The four settings in docs/providers/llm-openai-compatible.md, from the environment to the client."""
+    from ragfuse.config import RAGConfig
+    from ragfuse.providers.registry import create_llm_provider
+
+    captured = {}
+
+    class _CapturingOpenAI:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(openai_llm, "OpenAI", _CapturingOpenAI)
+    monkeypatch.setenv("RAGFUSE_LLM_PROVIDER", "openai")
+    monkeypatch.setenv("RAGFUSE_LLM_API_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setenv("RAGFUSE_LLM_MODEL", "llama-3.3-70b-versatile")
+    monkeypatch.setenv("OPENAI_API_KEY", "gsk-test")
+
+    llm = create_llm_provider(RAGConfig.from_sources())
+
+    assert llm.model == "llama-3.3-70b-versatile"
+    assert captured == {"api_key": "gsk-test", "base_url": "https://api.groq.com/openai/v1"}

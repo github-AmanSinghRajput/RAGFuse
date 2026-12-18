@@ -16,7 +16,7 @@ pip install ragfuse-ai
 
 ## Features
 
-- 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone and Weaviate vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs.
+- 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone and Weaviate vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
 - 🧱 **Simple pipeline**: `RAGPipeline.add_documents()` → `RAGPipeline.ask()`.
 - 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
 - ⚙️ **Config-first**: Environment variables, YAML, or explicit Python overrides drive providers and options.
@@ -301,7 +301,7 @@ Common vars:
 | `OPENAI_API_KEY` | API key for OpenAI (when `llm.provider=openai`) |
 | `RAGFUSE_LLM_PROVIDER` | e.g., `openai` |
 | `RAGFUSE_LLM_MODEL` | e.g., `gpt-4o` |
-| `RAGFUSE_LLM_API_BASE_URL` | Base URL for OpenAI-compatible servers (LM Studio/vLLM) |
+| `RAGFUSE_LLM_API_BASE_URL` | Base URL for OpenAI-compatible servers: LM Studio, vLLM, or hosted APIs such as Groq, Together and OpenRouter ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-openai-compatible.md)) |
 | **Claude (Anthropic)** | [setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-anthropic.md) |
 | `RAGFUSE_LLM_PROVIDER` | `anthropic` |
 | `ANTHROPIC_API_KEY` | Claude Console key (or `RAGFUSE_LLM_API_KEY_ANTHROPIC`, or sign in with `ant auth login`) |
@@ -442,7 +442,7 @@ ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"}'
 
 ## Roadmap
 
-- LLMs (APIs): Mistral, Groq, Cohere
+- LLMs (APIs): Mistral, Cohere
 - Chain templates
 - Streaming responses: Add streaming support in OpenAI provider (with callbacks)
 - Chroma optimization: Avoid double-embedding by delegating embedding fully to store
