@@ -58,6 +58,53 @@ jobs:
         # The first conversion downloads Docling's models (about 1 GB) from Hugging Face.
         run: python -m pytest tests/test_ocr.py
 
+  integration:
+    name: Weaviate and Qdrant servers (Python 3.12)
+    runs-on: ubuntu-latest
+    services:
+      weaviate:
+        image: cr.weaviate.io/semitechnologies/weaviate:1.41.3
+        ports:
+          - 8080:8080
+          - 50051:50051
+        env:
+          AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+          PERSISTENCE_DATA_PATH: /var/lib/weaviate
+          DEFAULT_VECTORIZER_MODULE: none
+          CLUSTER_HOSTNAME: node1
+      qdrant:
+        image: qdrant/qdrant:v1.20.4
+        ports:
+          - 6333:6333
+    env:
+      RAGFUSE_TEST_WEAVIATE_URL: http://localhost:8080
+      RAGFUSE_TEST_QDRANT_URL: http://localhost:6333
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          activate-environment: true
+      - name: Install RAGFuse with the Weaviate and Qdrant extras
+        run: uv pip install -e ".[api,dev,weaviate,qdrant]"
+      - name: Wait for both servers
+        run: |
+          for _ in $(seq 1 120); do
+            if curl -fsS http://localhost:8080/v1/.well-known/ready >/dev/null \
+              && curl -fsS http://localhost:6333/readyz >/dev/null; then
+              echo "Weaviate and Qdrant are ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The servers were not ready after 120 s"
+          exit 1
+      - name: Run the integration tests against both servers
+        # -rs lists skipped tests, so a test that silently skipped shows up in the log.
+        run: python -m pytest tests/test_weaviate_integration.py tests/test_qdrant_store.py -o addopts="" -q -rs
+
   package:
     name: Build and check the package
     runs-on: ubuntu-latest
@@ -106,4 +153,5 @@ jobs:
             --ignore-vuln PYSEC-2026-4403 \
             --ignore-vuln PYSEC-2026-4404 \
             --ignore-vuln PYSEC-2026-4405 \
-            --ignore-vuln PYSEC-2026-4406
+            --ignore-vuln PYSEC-2026-4406 \
+            --ignore-vuln CVE-2026-137940

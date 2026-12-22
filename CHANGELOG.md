@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented here.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-22
 
 ### Added
 - One filter language for every store: `$eq $ne $gt $gte $lt $lte $in $nin $and $or`, Mongo style. Several top-level keys mean AND. The 1.0 shapes (`{"source": "a.txt"}`, `{"source": {"in": [...]}}`) still work.
@@ -16,6 +16,9 @@ All notable changes to this project will be documented here.
 - `RAGPipeline` is a context manager (`with RAGPipeline(cfg) as pipe:`) and has `close()`.
 
 ### Changed
+- Python 3.11.5 or newer is required (was 3.11). Earlier 3.11 patch releases would install a vulnerable `soupsieve` with the `ocr` extra.
+- The package's homepage is now the project website, https://github-amansinghrajput.github.io/RAGFuse/.
+- The README, which is also the PyPI page, has new sections on filtering, hybrid search, Weaviate setup and upgrading from 1.0.
 - `ragfuse ingest` reports a file it cannot read in one line (exit code 1) instead of a traceback.
 - Weaviate runs on the v4 client (`weaviate-client>=4.25,<5`), over HTTP plus gRPC. Weaviate Cloud and self-hosted servers both work. Every simple metadata field (text, numbers, booleans, lists of text) is now stored and filterable, not only `source` and `chunk_index`. Text filters match exact values. Hybrid keyword search looks at the chunk text only. Collection names are unchanged, so data ingested with 1.0 is still found.
 - Invalid filters now fail with a clear message: exit code 2 in the CLI, HTTP 400 in the API.
@@ -27,6 +30,7 @@ All notable changes to this project will be documented here.
 - Weaviate scores for the `dot` metric were reversed.
 
 ### Upgrading from 1.0
+- Python 3.11.5 or newer is required.
 - Weaviate users: run `pip install -U "ragfuse-ai[weaviate]"`, which upgrades `weaviate-client` to v4. Self-hosted servers must expose the gRPC port (50051) as well as the HTTP port.
 - Weaviate collections created by 1.0 store `source` as words, so text filters on them match words rather than the exact value; RAGFuse logs a warning when that happens. Re-ingest into a new collection for exact matches.
 - Chunks ingested with 1.0 have random IDs, so ingesting the same file again after upgrading adds one more copy. To clean up, run `ragfuse purge --yes` on the collection and ingest your files again.

@@ -1,12 +1,14 @@
 [project]
 name = "ragfuse-ai"
-version = "1.0.0"
-description = "Ask questions about your own documents. Swap the embedding model, vector database or LLM in one setting: Chroma, Pinecone, Weaviate, OpenAI, Ollama, LM Studio or a local Hugging Face model."
+version = "1.1.0"
+description = "Ask questions about your own documents and get answers with their sources. Swap the vector database (Chroma, Pinecone, Weaviate, Qdrant) or the LLM (OpenAI, Claude, Gemini, Ollama, LM Studio, local Hugging Face) in one setting."
 authors = [
     { name = "Aman Singh Rajput", email = "rajput.aman900@gmail.com" }
 ]
 readme = "README.md"
-requires-python = ">=3.11,<4.0"
+# 3.11.5 is the floor because soupsieve 4 (pulled in by the ocr extra) needs it;
+# earlier 3.11 patch releases would resolve the vulnerable soupsieve 2.x.
+requires-python = ">=3.11.5,<4.0"
 license = { text = "MIT" }
 keywords = [
     "rag",
@@ -18,8 +20,12 @@ keywords = [
     "chroma",
     "pinecone",
     "weaviate",
+    "qdrant",
     "ollama",
     "openai",
+    "anthropic",
+    "gemini",
+    "ocr",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -95,7 +101,8 @@ ragfuse = "ragfuse.cli:main"
 ragfuse-api = "ragfuse.api.server:run"
 
 [project.urls]
-Homepage = "https://github.com/github-AmanSinghRajput/RAGFuse"
+Homepage = "https://github-amansinghrajput.github.io/RAGFuse/"
+Documentation = "https://github.com/github-AmanSinghRajput/RAGFuse#readme"
 Repository = "https://github.com/github-AmanSinghRajput/RAGFuse"
 Issues = "https://github.com/github-AmanSinghRajput/RAGFuse/issues"
 Changelog = "https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md"

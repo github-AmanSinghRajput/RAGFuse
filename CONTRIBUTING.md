@@ -26,7 +26,7 @@ Be kind, be respectful, and help each other learn. We’re building a welcoming 
 ## Project Setup
 
 ### Requirements
-- Python 3.11+
+- Python 3.11.5+
 - [Poetry](https://python-poetry.org/) (or plain pip)
 
 ### Clone & Install

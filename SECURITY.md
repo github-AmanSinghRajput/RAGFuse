@@ -25,6 +25,7 @@ Advisories with no fixed release yet, and why they don't reach RAGFuse users:
 |---|---|---|
 | `chromadb` (all versions to 1.5.9) | PYSEC-2026-311, PYSEC-2026-3813, PYSEC-2026-3814, PYSEC-2026-3815 | All four affect Chroma's own HTTP server (`chroma run`): its `/api/v2` endpoints and multi-tenant permission checks. RAGFuse runs Chroma in-process on local files and never starts that server. |
 | `orjson` 3.13.0 (latest) | PYSEC-2026-4403 to PYSEC-2026-4406 | No fixed release exists yet. RAGFuse does not call orjson; it arrives through chromadb, langsmith and pinecone. The CI audit ignores these IDs only until a fixed orjson ships, then they come off the list. |
+| `pillow` 13.0.0 (latest) | CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | The flaw is in `PIL.ImageMath`. Pillow arrives only with the `ocr` extra, through Docling; neither RAGFuse nor Docling uses `ImageMath`. Ignored until a fixed Pillow ships. |
 
 ## Running the REST API safely
 

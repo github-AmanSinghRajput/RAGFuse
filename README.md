@@ -5,31 +5,38 @@
 [![CI](https://github.com/github-AmanSinghRajput/RAGFuse/actions/workflows/ci.yml/badge.svg)](https://github.com/github-AmanSinghRajput/RAGFuse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/LICENSE)
 
-**RAGFuse** is a modular, vendor-agnostic Python toolkit for building Retrieval-Augmented Generation (RAG) systems fast.  
-Swap embeddings, vector stores, and LLMs via config — run locally or with API providers.
+Ask questions about your own documents and get answers with the passages they came from.
+RAGFuse is a Python toolkit for retrieval-augmented generation (RAG). The vector database and the LLM
+are settings, from hosted APIs to models that run entirely on your machine, so switching one never means
+rewriting your code.
 
 ```bash
 pip install ragfuse-ai
 ```
 
+**Website:** [github-amansinghrajput.github.io/RAGFuse](https://github-amansinghrajput.github.io/RAGFuse/)  
+**New in 1.1:** Qdrant, Claude and Gemini, OCR for scanned PDFs and images, hybrid search with a balance dial,
+and one filter language for every database. See the [changelog](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md).
+
 ---
 
 ## Features
 
-- 🔌 **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone, Weaviate and Qdrant vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
-- 📄 **Scanned PDFs and images**: the optional `ocr` extra reads pages without a text layer, and PNG and JPEG files, with Docling ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
-- 🧱 **Simple pipeline**: `RAGPipeline.add_documents()` → `RAGPipeline.ask()`.
-- 🖥️ **CLI & REST API**: Ingest and query from terminal or `/ingest` + `/query` endpoints.
-- ⚙️ **Config-first**: Environment variables, YAML, or explicit Python overrides drive providers and options.
-- 🚀 **Local or cloud**: Run a local Hugging Face model on CPU, CUDA or Apple Silicon, or call an API LLM.
-- 🏠 **Local LLMs**: LM Studio (OpenAI-compatible) and Ollama (native API).
-- 🌐 **Use over LAN**: Run model on one machine, query from another.
+- **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone, Weaviate and Qdrant vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
+- **Answers with sources**: every answer comes back with the chunks it was built from, including the file name and page.
+- **One filter language**: the same metadata filter works on every vector store ([Filtering](#filtering)).
+- **Hybrid search**: blend keyword and meaning search on Weaviate with one `alpha` dial ([Hybrid search](#hybrid-search)).
+- **Scanned PDFs and images**: the optional `ocr` extra reads pages without a text layer, and PNG and JPEG files, with Docling ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
+- **Simple pipeline**: `RAGPipeline.add_documents()`, then `RAGPipeline.ask()`.
+- **CLI and REST API**: ingest and query from the terminal, or through `/ingest` and `/query`.
+- **Config-first**: environment variables, YAML or Python overrides choose the providers.
+- **Local or cloud**: run a local model on CPU, CUDA or Apple Silicon (Hugging Face, Ollama, LM Studio), or call an API LLM. A model on one machine can serve another over your LAN.
 
 ---
 
 ## Install
 
-Python 3.11 or newer.
+Python 3.11.5 or newer.
 
 ```bash
 pip install ragfuse-ai
@@ -80,8 +87,11 @@ ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./chroma_db
 # Ask a question
 ragfuse ask "What is RAG?" --collection demo-v1 --persist-dir ./chroma_db
 
-# Use hybrid search (BM25 + vector) with Weaviate
-ragfuse ask "What is RAG?" --hybrid
+# Hybrid search on Weaviate: 0 = keywords only, 1 = meaning only
+ragfuse ask "What is RAG?" --alpha 0.5
+
+# Only search some files
+ragfuse ask "What is RAG?" --filter source=docs/sample.txt
 
 # Start the REST API server
 ragfuse serve
@@ -110,8 +120,7 @@ ragfuse ask "What is RAG?" --collection demo --persist-dir ./chroma_db
 - `RAGFUSE_LLM_MODEL=qwen2.5-7b-instruct`
 - `OPENAI_API_KEY=lm-studio`
 - `RAGFUSE_LLM_API_BASE_URL=http://<WIN-IP>:1234/v1`
-# (Optional for other tooling):
-# OPENAI_BASE_URL=http://<WIN-IP>:1234/v1
+- Optional, for other tooling: `OPENAI_BASE_URL=http://<WIN-IP>:1234/v1`
 
 ### Ollama (native API)
 
@@ -178,7 +187,7 @@ warning if it is reachable from the network without one.
 ### Endpoints
 
 - `GET /health`
-  - Returns: `{ "status": "ok", "version": "1.0.0" }`
+  - Returns: `{ "status": "ok", "version": "1.1.0" }`
 - `POST /ingest`  
   - Form fields:  
     - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name). To accept `.png` / `.jpg` / `.jpeg`, add them to `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` and install the `ocr` extra ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md))  
@@ -189,17 +198,19 @@ warning if it is reachable from the network without one.
     - `question`: your question (string, required)
     - `top_k`: number of chunks to retrieve (int, 1–50, default 3)
     - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
+    - `alpha` (optional): hybrid balance from 0 (keywords) to 1 (meaning); giving it turns hybrid on
     - `collection` (optional)
     - `persist_dir` (optional): must match the server's configured Chroma directory
-    - `filters` (optional): metadata filter object (e.g., `{ "source": "docs/sample.txt" }`)
+    - `filters` (optional): a filter in the [shared filter language](#filtering), e.g. `{"source": "docs/sample.txt"}`
 - `GET /query`
   - Query params for compatibility:
     - `question`: your question (string, required)  
     - `top_k`: number of chunks to retrieve (int, 1–50, default 3)  
     - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
+    - `alpha` (optional): hybrid balance from 0 to 1
     - `collection` (optional)  
     - `persist_dir` (optional): must match the server's configured Chroma directory  
-    - `filters` (optional): JSON metadata filter, URL-encoded (e.g., `{\"source\": \"docs/sample.txt\"}`)
+    - `filters` (optional): the same filter as JSON, URL-encoded
 
 - `POST /delete`  
   - Query params: `collection` (optional), `persist_dir` (optional)  
@@ -232,20 +243,133 @@ curl -X POST "http://127.0.0.1:8000/query" \
   -H "Content-Type: application/json" \
   -d '{"question":"What is RAG?","top_k":3,"collection":"demo-v1","persist_dir":"./chroma_db"}'
 
-# Query with hybrid search (GET compatibility path)
-curl "http://127.0.0.1:8000/query?question=What%20is%20RAG&top_k=3&hybrid=true"
-
-# Query with metadata filter
-curl "http://127.0.0.1:8000/query?question=What%20is%20RAG%3F&filters=%7B%5C"source%5C":%20%5C"docs/sample.txt%5C"%7D"
+# Query with hybrid search and a filter (GET compatibility path)
+curl -G "http://127.0.0.1:8000/query" \
+  --data-urlencode "question=What is RAG?" \
+  --data-urlencode "alpha=0.5" \
+  --data-urlencode 'filters={"source": "docs/sample.txt"}'
 ```
+
+A filter RAGFuse can't read gets HTTP 400 with the reason; an `alpha` outside 0 to 1 gets 422.
+
+---
+
+## Filtering
+
+Restrict retrieval by metadata: the file a chunk came from (`source`), its position (`chunk_index`),
+its PDF page, or any simple field you attach. The same filter works on Chroma, Pinecone, Weaviate and Qdrant.
+
+| Operator | Meaning | Example |
+|---|---|---|
+| plain value | equals | `{"source": "a.txt"}` |
+| `$eq`, `$ne` | equals, not equal | `{"source": {"$ne": "a.txt"}}` |
+| `$gt`, `$gte`, `$lt`, `$lte` | compare numbers | `{"chunk_index": {"$lt": 3}}` |
+| `$in`, `$nin` | in, or not in, a list | `{"source": {"$in": ["a.txt", "b.txt"]}}` |
+| `$and`, `$or` | combine filters (they nest) | `{"$or": [{"source": "a.txt"}, {"chunk_index": 0}]}` |
+
+Several keys at the top level mean AND. Filters written for 1.0 still work.
+
+```bash
+# CLI: key=value pairs (repeat for AND), or JSON
+ragfuse ask "What is RAG?" --filter source=docs/sample.txt --filter chunk_index=0
+ragfuse ask "What is RAG?" --filter-json '{"$and": [{"source": {"$in": ["a.txt", "b.txt"]}}, {"chunk_index": {"$gt": 2}}]}'
+```
+
+```python
+resp = pipe.ask("What is RAG?", filters={"source": {"$in": ["a.txt", "b.txt"]}})
+```
+
+```bash
+curl -X POST "http://127.0.0.1:8000/query" -H "Content-Type: application/json" \
+  -d '{"question": "What is RAG?", "filters": {"chunk_index": {"$lt": 3}}}'
+```
+
+A filter RAGFuse can't read stops with a clear message: exit code 2 in the CLI, HTTP 400 in the API.
+
+---
+
+## Hybrid search
+
+On Weaviate, RAGFuse can blend keyword search with search by meaning. `alpha` sets the balance:
+0 is keywords only, 1 is meaning only, and 0.5 weighs them equally. Keywords help with exact terms such as
+product codes and names; meaning helps when the question uses different words from the document.
+
+```bash
+ragfuse ask "refund window for order 4127" --alpha 0.3   # lean on exact words
+ragfuse ask "refund window for order 4127" --hybrid      # the default balance
+```
+
+```python
+resp = pipe.ask("refund window for order 4127", alpha=0.3)
+```
+
+The REST API takes `alpha` on `POST` and `GET /query`.
+
+- Giving `alpha` turns hybrid search on by itself. `--hybrid` alone uses
+  `RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA` (default 0.5).
+- Keyword matching looks at the chunk text.
+- Chroma, Pinecone and Qdrant use vector search and ignore `hybrid` and `alpha`.
+
+---
+
+## Weaviate
+
+```bash
+pip install "ragfuse-ai[weaviate]"
+```
+
+**Weaviate Cloud:**
+
+```
+RAGFUSE_VECTOR_STORE_PROVIDER=weaviate
+RAGFUSE_VECTOR_STORE_WEAVIATE_URL=https://<cluster-id>.<region>.weaviate.cloud
+RAGFUSE_VECTOR_STORE_WEAVIATE_API_KEY=<api-key>
+```
+
+**Self-hosted with Docker.** RAGFuse talks to Weaviate over HTTP and gRPC, so publish both ports:
+
+```bash
+docker run -d --name weaviate -p 8080:8080 -p 50051:50051 \
+  -e AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED=true \
+  -e DEFAULT_VECTORIZER_MODULE=none \
+  -e PERSISTENCE_DATA_PATH=/var/lib/weaviate \
+  cr.weaviate.io/semitechnologies/weaviate:1.41.3
+```
+
+```
+RAGFUSE_VECTOR_STORE_PROVIDER=weaviate
+RAGFUSE_VECTOR_STORE_WEAVIATE_URL=http://localhost:8080
+```
+
+- If gRPC sits on another host or port (behind a proxy, for example), set
+  `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_HOST` and `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_PORT` (default 50051).
+  Weaviate Cloud needs neither.
+- Each RAGFuse collection is a Weaviate collection named `RAGFuse_<collection>` (dashes become underscores).
+  Set `RAGFUSE_VECTOR_STORE_WEAVIATE_CLASS` to use one fixed collection name instead.
+- RAGFuse brings its own embeddings, so Weaviate needs no vectorizer module.
+- Weaviate lowercases the first letter of field names (`Author` is stored as `author`). Filters accept either spelling.
+
+---
+
+## Upgrading from 1.0
+
+- Run `pip install -U ragfuse-ai`, plus your extras (for example `pip install -U "ragfuse-ai[weaviate]"`). 1.1 needs Python 3.11.5 or newer.
+- Weaviate now runs on the v4 client. Self-hosted servers must expose the gRPC port (50051) as well as HTTP.
+  Collections keep their names, so data ingested with 1.0 is still found.
+- Weaviate collections created by 1.0 store `source` as words, so text filters on them match words rather than
+  the exact value; RAGFuse logs a warning when that happens. Re-ingest into a new collection for exact matches.
+- Chunks ingested with 1.0 have random IDs, so ingesting the same file again after upgrading adds one more copy.
+  To clean up, run `ragfuse purge --yes` on the collection and ingest your files again. From 1.1 on, re-ingesting
+  a file updates it in place.
+- `--alpha` (or `alpha` in the API and in `ask()`) now turns hybrid search on by itself.
 
 ---
 
 ### More Examples
 
-- `examples/ask_ollama.py` — minimal Ollama client example.
-- `examples/lan-lmstudio.http` — OpenAI-style HTTP request for LM Studio.
-- `examples/lan-ollama.http` — Ollama chat HTTP request.
+- `examples/ask_ollama.py`: a minimal Ollama client example.
+- `examples/lan-lmstudio.http`: an OpenAI-style HTTP request for LM Studio.
+- `examples/lan-ollama.http`: an Ollama chat HTTP request.
 
 
 ## Troubleshooting (LAN)
@@ -322,9 +446,12 @@ Common vars:
 | `RAGFUSE_VECTOR_STORE_PINECONE_NAMESPACE` | `default` (or team/project) |
 | `RAGFUSE_VECTOR_STORE_PINECONE_ENVIRONMENT` | `us-east-1` (or your region) |
 | **Weaviate** | |
-| `RAGFUSE_VECTOR_STORE_WEAVIATE_URL` | `https://<cluster-id>.<region>.weaviate.cloud` |
-| `RAGFUSE_VECTOR_STORE_WEAVIATE_API_KEY` | `<wcs-api-key>` |
-| `RAGFUSE_VECTOR_STORE_WEAVIATE_CLASS` | `RAGFuseDocuments` |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_URL` | `https://<cluster-id>.<region>.weaviate.cloud` or `http://localhost:8080` |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_API_KEY` | Weaviate Cloud API key |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_CLASS` | Optional: one fixed collection name instead of `RAGFuse_<collection>` |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_HOST` | Optional: gRPC host, when it differs from the URL's host |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_PORT` | Optional: gRPC port (default 50051) |
+| `RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA` | Balance `--hybrid` uses: 0 = keywords, 1 = meaning (default 0.5) |
 | **Qdrant** | [setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/vector-qdrant.md) |
 | `RAGFUSE_VECTOR_STORE_QDRANT_URL` | `http://localhost:6333` or a Qdrant Cloud URL. Unset: embedded mode |
 | `RAGFUSE_VECTOR_STORE_QDRANT_API_KEY` | Qdrant Cloud API key |
@@ -416,6 +543,7 @@ To report a vulnerability, see [SECURITY.md](https://github.com/github-AmanSingh
     processors.py            # Text, PDF, DOCX and image processors
     ocr.py                   # OCR for scanned pages and images (Docling)
   config.py                  # RAGConfig
+  filters.py                 # The filter language every store shares
   interfaces.py              # Provider ABCs
   models.py                  # Dataclasses & exceptions
   pipeline.py                # RAGPipeline
@@ -426,41 +554,23 @@ examples/
   lan-ollama.http
 docs/
   sample.txt
-  providers/
-    llm-lmstudio.md
-    llm-ollama.md
+  ocr.md                     # OCR guide
+  providers/                 # One setup page per provider
   local-llms.md
   networking.md
 ```
 
 ---
 
-### Metadata filters
-
-You can restrict retrieval by metadata (e.g., source filename, chunk index).
-
-**CLI**
-
-```bash
-# key=value (repeatable)
-ragfuse ask "What is RAG?" --filter source=docs/sample.txt --filter chunk_index=0
-
-# JSON
-ragfuse ask "What is RAG?" --filter-json '{"source":"docs/sample.txt"}'
-```
-
-
----
-
 ## Roadmap
 
-- LLMs (APIs): Mistral, Cohere
-- Chain templates
-- Streaming responses: Add streaming support in OpenAI provider (with callbacks)
-- Chroma optimization: Avoid double-embedding by delegating embedding fully to store
+- **1.2.0:** PostgreSQL with pgvector ([#9](https://github.com/github-AmanSinghRajput/RAGFuse/issues/9)), reranking for sharper answers, and answers that stream as they are written.
+- **Later:** Mistral and Cohere as LLMs, more file types, and letting Chroma embed directly instead of embedding twice.
+
+Ideas and votes are welcome in [Discussions](https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8).
 
 ---
 
 ## License
 
-MIT — see [LICENSE](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/LICENSE).
+MIT. See [LICENSE](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/LICENSE).
