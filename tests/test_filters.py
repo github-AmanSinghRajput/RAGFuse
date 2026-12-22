@@ -82,3 +82,18 @@ def test_filter_error_is_a_value_error():
 def test_non_dict_filter_is_rejected():
     with pytest.raises(FilterError):
         normalize(["source", "a"])
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+@pytest.mark.parametrize("op", ["$eq", "$gt"])
+def test_numbers_no_store_can_hold_are_rejected(op, value):
+    # Python reads NaN and Infinity from JSON, so an API caller can send them.
+    with pytest.raises(FilterError, match="'n' needs"):
+        normalize({"n": {op: value}})
+
+
+def test_a_list_of_whole_and_decimal_numbers_becomes_one_type():
+    values = normalize({"n": {"$in": [1, 2.5, True, "x"]}})["n"]["$in"]
+
+    assert values == [1.0, 2.5, True, "x"]
+    assert [type(v) for v in values] == [float, float, bool, str]

@@ -177,6 +177,82 @@ def test_empty_context_still_asks():
     assert "No relevant context found." in beta.params["messages"][0]["content"]
 
 
+def test_a_gateway_from_the_environment_uses_the_plain_endpoint(monkeypatch):
+    # The SDK reads ANTHROPIC_BASE_URL by itself, so RAGFuse's own setting stays empty.
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://gateway.example.com")
+    llm, plain, beta = _llm()
+
+    llm.generate_response("q", DOCS)
+
+    assert beta.params is None
+    assert "fallbacks" not in plain.params and "betas" not in plain.params
+
+
+def test_anthropics_own_address_spelled_out_keeps_the_fallbacks():
+    llm, plain, beta = _llm(base_url="https://api.anthropic.com/")
+
+    llm.generate_response("q", DOCS)
+
+    assert plain.params is None and beta.params["fallbacks"] == "default"
+
+
+def _answers_over_http(monkeypatch, base_url, max_tokens):
+    """One question through the real SDK, with the network replaced. Returns the answer and the request sent."""
+    import json
+
+    import httpx2 as httpx  # what the Claude SDK uses
+
+    sent = []
+    message = {
+        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "content": [],
+        "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 3, "output_tokens": 1},
+    }
+    events = [
+        {"type": "message_start", "message": message},
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Paris."}},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 5}},
+        {"type": "message_stop"},
+    ]
+
+    def handle(request):
+        body = json.loads(request.content)
+        sent.append((body, request.headers.get("anthropic-beta")))
+        headers = {"request-id": "req_http"}
+        if body.get("stream"):
+            text = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+            return httpx.Response(200, text=text, headers={**headers, "content-type": "text/event-stream"})
+        done = {**message, "content": [{"type": "text", "text": "Paris."}], "stop_reason": "end_turn"}
+        return httpx.Response(200, json=done, headers=headers)
+
+    llm = AnthropicLLM(api_key="sk-ant-test", base_url=base_url, max_tokens=max_tokens)
+    llm.client = llm.client.with_options(http_client=httpx.Client(transport=httpx.MockTransport(handle)))
+    try:
+        return llm.generate_response("q", DOCS), sent
+    finally:
+        llm.client.close()
+
+
+@pytest.mark.parametrize("base_url", [None, "https://gateway.example.com"])
+@pytest.mark.parametrize("max_tokens, streamed", [(21_333, False), (21_334, True), (64_000, True)])
+def test_long_answers_are_streamed_because_the_sdk_refuses_them_otherwise(monkeypatch, base_url, max_tokens, streamed):
+    out, [(body, betas)] = _answers_over_http(monkeypatch, base_url, max_tokens)
+
+    assert out.text == "Paris."
+    assert out.metadata["request_id"] == "req_http"
+    assert (bool(body.get("stream")), body["max_tokens"]) == (streamed, max_tokens)
+    assert body.get("fallbacks") == (None if base_url else "default")
+    assert ("server-side-fallback-2026-07-01" in (betas or "")) is (base_url is None)
+
+
+def test_a_request_the_sdk_turns_down_has_its_own_message():
+    llm, _, _ = _llm(ValueError("Streaming is required for operations that may take longer than 10 minutes."))
+
+    with pytest.raises(LLMError, match="did not accept this request: Streaming is required"):
+        llm.generate_response("q", DOCS)
+
+
 # ---- registry ---------------------------------------------------------------
 
 from ragfuse.config import RAGConfig

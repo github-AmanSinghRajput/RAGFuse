@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented here.
 
+## [1.2.0] - 2026-12-22
+
+### Added
+- PostgreSQL with pgvector as the vector store ([#9](https://github.com/github-AmanSinghRajput/RAGFuse/issues/9)): `RAGFUSE_VECTOR_STORE_PROVIDER=pgvector` and `RAGFUSE_VECTOR_STORE_PGVECTOR_URL`, installed with `pip install "ragfuse-ai[pgvector]"`. One table per collection, created on first use; the shared filter language over JSONB metadata; hybrid search with the same `alpha` dial as Weaviate, on PostgreSQL full-text search. Needs pgvector 0.8 or newer. See `docs/providers/vector-pgvector.md`.
+- Ingesting an edited file again removes the passages that are no longer in it, on every store ([#13](https://github.com/github-AmanSinghRajput/RAGFuse/issues/13)). The report has a new `chunks_removed` count. `a.txt`, `./a.txt` and `/full/path/a.txt` count as one file. New passages are stored before old ones are deleted, so a failure loses nothing. Text given directly instead of a file is never replaced, and a PDF or image that yields no text keeps its earlier passages, with a warning.
+- `VectorStore.delete_source(source, keep_ids)`, for stores you write yourself. A store without it keeps old passages, as before.
+- `RAGFUSE_VECTOR_STORE_HYBRID_ALPHA`, the default hybrid balance for PostgreSQL and Weaviate. `RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA` still works when it is not set.
+
+### Fixed
+- Weaviate: a filter on a field no chunk has now works as on the other stores instead of returning nothing ([#10](https://github.com/github-AmanSinghRajput/RAGFuse/issues/10)). So does a filter that compares a field with another type, which was an error.
+- Weaviate: `$nin` failed on servers older than 1.33 ([#11](https://github.com/github-AmanSinghRajput/RAGFuse/issues/11)).
+- Weaviate: `team-a` and `team_a` shared one collection, and purging one emptied the other ([#12](https://github.com/github-AmanSinghRajput/RAGFuse/issues/12)). RAGFuse now records which name a collection was made for and refuses the other: exit code 2 in the CLI, HTTP 400 in the API. Collections made by 1.0 and 1.1 have no recorded name and open as before.
+- Claude: a gateway set through `ANTHROPIC_BASE_URL` no longer receives a parameter only Anthropic's own API accepts, and answers longer than 21,333 tokens work ([#14](https://github.com/github-AmanSinghRajput/RAGFuse/issues/14)).
+- Filters: Qdrant now matches `2` with a stored `2.0`, a list may mix whole and decimal numbers on Chroma and Weaviate, and NaN and Infinity are refused with a clear message.
+- CLI: a wrong setting, or a database that can't be reached, is a short message instead of a traceback.
+
+### Security
+- REST API: without a token, requests that a browser sends from another website are refused with HTTP 403. Until now a page you visited could add files to a RAGFuse server running on your machine, or spend its LLM credit, without being able to read the answers.
+- REST API: a `persist_dir` sent by a caller is compared as text and never looked up on the server's disk (found by CodeQL).
+- REST API: a token with non-ASCII characters is refused with 401; it caused a server error.
+- CLI: error tracebacks never print local variables, which can hold API keys.
+
+### Upgrading from 1.1
+- A file replaces what was stored under the same source: its path as typed (in any spelling), or an upload's name. If two folders share one collection, ingest files with the same relative path, such as `README.md`, by their full path.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added

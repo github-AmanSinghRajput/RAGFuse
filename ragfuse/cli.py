@@ -3,15 +3,32 @@ from __future__ import annotations
 import os
 import json
 import typer
-from typing import Any, Dict, Optional, List
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, Optional, List
 from pathlib import Path
 
 from .config import RAGConfig
 from .filters import FilterError, normalize
-from .models import DocumentProcessingError
+from .models import ConfigurationError, DocumentProcessingError, VectorStoreError
 from .pipeline import RAGPipeline
 
-app = typer.Typer(help="RAGFuse CLI — ingest docs and ask questions over them.")
+app = typer.Typer(
+    help="RAGFuse CLI — ingest docs and ask questions over them.",
+    # Local variables hold API keys and database passwords; never print them in a traceback.
+    pretty_exceptions_show_locals=False,
+)
+
+
+@contextmanager
+def _open_pipeline(cfg: RAGConfig) -> Iterator[RAGPipeline]:
+    """The pipeline, closed afterwards. A wrong setting or a database that is down is a message, not a traceback."""
+    try:
+        pipe = RAGPipeline(cfg)
+    except (ConfigurationError, VectorStoreError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    with pipe:
+        yield pipe
 
 def _parse_kv_filters(kvs: List[str]) -> Dict[str, Any]:
     out = {}
@@ -82,7 +99,7 @@ def ingest(
     """
     cfg = build_config(config, collection, persist_dir)
     try:
-        with RAGPipeline(cfg) as pipe:
+        with _open_pipeline(cfg) as pipe:
             report = pipe.add_documents(paths)
     except DocumentProcessingError as exc:
         typer.echo(f"Could not ingest: {exc}", err=True)
@@ -99,14 +116,14 @@ def ask(
     hybrid: bool = typer.Option(
         False,
         "--hybrid/--no-hybrid",
-        help="Hybrid search (keywords + meaning) at the default balance. Weaviate only; other stores ignore it.",
+        help="Hybrid search (keywords + meaning) at the default balance. Weaviate and pgvector; other stores ignore it.",
     ),
     alpha: Optional[float] = typer.Option(
         None,
         "--alpha",
         min=0.0,
         max=1.0,
-        help="Hybrid balance, 0 = keywords only, 1 = meaning only. Turns hybrid search on. Weaviate only.",
+        help="Hybrid balance, 0 = keywords only, 1 = meaning only. Turns hybrid search on. Weaviate and pgvector.",
     ),
     filter_kv: List[str] = typer.Option(None, "--filter", help="Metadata filter: key=value (repeatable)"),
     filter_json: Optional[str] = typer.Option(None, "--filter-json", help='Metadata filter as JSON, e.g. \'{"source":"docs/sample.txt"}\''),
@@ -133,7 +150,7 @@ def ask(
         raise typer.Exit(code=2)
 
     cfg = build_config(config, collection, persist_dir)
-    with RAGPipeline(cfg) as pipe:
+    with _open_pipeline(cfg) as pipe:
         resp = pipe.ask(question, k=k, hybrid=hybrid, alpha=alpha, filters=where)
     typer.echo("\nAnswer:\n" + resp.answer + "\n")
     typer.echo("Sources:")
@@ -150,7 +167,7 @@ def delete(
 ):
     """Delete specific documents by ID."""
     cfg = build_config(config, collection, persist_dir)
-    with RAGPipeline(cfg) as pipe:
+    with _open_pipeline(cfg) as pipe:
         pipe.delete_by_ids(ids)
     typer.echo({"deleted": len(ids)})
 
@@ -172,7 +189,7 @@ def purge(
         raise typer.Exit(code=1)
 
     cfg = build_config(config, collection, persist_dir)
-    with RAGPipeline(cfg) as pipe:
+    with _open_pipeline(cfg) as pipe:
         pipe.purge_vector_store()
     typer.echo({"purged": True})
 

@@ -15,17 +15,16 @@ pip install ragfuse-ai
 ```
 
 **Website:** [github-amansinghrajput.github.io/RAGFuse](https://github-amansinghrajput.github.io/RAGFuse/)  
-**New in 1.1:** Qdrant, Claude and Gemini, OCR for scanned PDFs and images, hybrid search with a balance dial,
-and one filter language for every database. See the [changelog](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md).
+**New in 1.2:** PostgreSQL with pgvector, and an edited file now replaces its old version when you ingest it again. See the [changelog](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md).
 
 ---
 
 ## Features
 
-- **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone, Weaviate and Qdrant vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
+- **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone, Weaviate, Qdrant and PostgreSQL (pgvector) vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
 - **Answers with sources**: every answer comes back with the chunks it was built from, including the file name and page.
 - **One filter language**: the same metadata filter works on every vector store ([Filtering](#filtering)).
-- **Hybrid search**: blend keyword and meaning search on Weaviate with one `alpha` dial ([Hybrid search](#hybrid-search)).
+- **Hybrid search**: blend keyword and meaning search on PostgreSQL and Weaviate with one `alpha` dial ([Hybrid search](#hybrid-search)).
 - **Scanned PDFs and images**: the optional `ocr` extra reads pages without a text layer, and PNG and JPEG files, with Docling ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
 - **Simple pipeline**: `RAGPipeline.add_documents()`, then `RAGPipeline.ask()`.
 - **CLI and REST API**: ingest and query from the terminal, or through `/ingest` and `/query`.
@@ -51,6 +50,7 @@ Add extras for what you use:
 | `pinecone` | Pinecone vector store | `pip install "ragfuse-ai[pinecone]"` |
 | `weaviate` | Weaviate vector store | `pip install "ragfuse-ai[weaviate]"` |
 | `qdrant` | Qdrant vector store, embedded or server ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/vector-qdrant.md)) | `pip install "ragfuse-ai[qdrant]"` |
+| `pgvector` | PostgreSQL with the pgvector extension ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/vector-pgvector.md)) | `pip install "ragfuse-ai[pgvector]"` |
 | `ocr` | Scanned PDF pages and PNG/JPEG images, read with Docling and RapidOCR ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)) | `pip install "ragfuse-ai[ocr]"` |
 | `hf-local` | Local Hugging Face LLM on GPU / Apple Silicon | `pip install "ragfuse-ai[hf-local]"` |
 | `anthropic` | Claude as the LLM ([setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/llm-anthropic.md)) | `pip install "ragfuse-ai[anthropic]"` |
@@ -79,8 +79,7 @@ TOKENIZERS_PARALLELISM=false
 ```bash
 # Ingest a file into the default collection
 ragfuse ingest docs/sample.txt
-# Ingesting the same file again never stores its chunks twice.
-# After editing a file, purge the collection and ingest again to drop the old passages.
+# Edited the file? Ingest it again: new passages are added, and ones no longer in it are removed.
 
 # Or specify collection / persist-dir (recommended to isolate runs)
 ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./chroma_db
@@ -88,7 +87,7 @@ ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./chroma_db
 # Ask a question
 ragfuse ask "What is RAG?" --collection demo-v1 --persist-dir ./chroma_db
 
-# Hybrid search on Weaviate: 0 = keywords only, 1 = meaning only
+# Hybrid search on PostgreSQL and Weaviate: 0 = keywords only, 1 = meaning only
 ragfuse ask "What is RAG?" --alpha 0.5
 
 # Only search some files
@@ -188,17 +187,17 @@ warning if it is reachable from the network without one.
 ### Endpoints
 
 - `GET /health`
-  - Returns: `{ "status": "ok", "version": "1.1.0" }`
+  - Returns: `{ "status": "ok", "version": "1.2.0" }`
 - `POST /ingest`  
   - Form fields:  
-    - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name). To accept `.png` / `.jpg` / `.jpeg`, add them to `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` and install the `ocr` extra ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md))  
+    - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name, and a file with the same name replaces the earlier one). To accept `.png` / `.jpg` / `.jpeg`, add them to `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` and install the `ocr` extra ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md))  
     - `collection` (optional): collection/bucket name  
     - `persist_dir` (optional): must match the server's configured Chroma directory
 - `POST /query`
   - JSON body:
     - `question`: your question (string, required)
     - `top_k`: number of chunks to retrieve (int, 1–50, default 3)
-    - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
+    - `hybrid`: enable hybrid search (bool, default false; PostgreSQL and Weaviate)
     - `alpha` (optional): hybrid balance from 0 (keywords) to 1 (meaning); giving it turns hybrid on
     - `collection` (optional)
     - `persist_dir` (optional): must match the server's configured Chroma directory
@@ -207,7 +206,7 @@ warning if it is reachable from the network without one.
   - Query params for compatibility:
     - `question`: your question (string, required)  
     - `top_k`: number of chunks to retrieve (int, 1–50, default 3)  
-    - `hybrid`: enable hybrid search (bool, default false, Weaviate only)
+    - `hybrid`: enable hybrid search (bool, default false; PostgreSQL and Weaviate)
     - `alpha` (optional): hybrid balance from 0 to 1
     - `collection` (optional)  
     - `persist_dir` (optional): must match the server's configured Chroma directory  
@@ -258,7 +257,7 @@ A filter RAGFuse can't read gets HTTP 400 with the reason; an `alpha` outside 0 
 ## Filtering
 
 Restrict retrieval by metadata: the file a chunk came from (`source`), its position (`chunk_index`),
-its PDF page, or any simple field you attach. The same filter works on Chroma, Pinecone, Weaviate and Qdrant.
+its PDF page, or any simple field you attach. The same filter works on every vector store.
 
 | Operator | Meaning | Example |
 |---|---|---|
@@ -268,7 +267,7 @@ its PDF page, or any simple field you attach. The same filter works on Chroma, P
 | `$in`, `$nin` | in, or not in, a list | `{"source": {"$in": ["a.txt", "b.txt"]}}` |
 | `$and`, `$or` | combine filters (they nest) | `{"$or": [{"source": "a.txt"}, {"chunk_index": 0}]}` |
 
-Several keys at the top level mean AND. Filters written for 1.0 still work.
+Several keys at the top level mean AND. A chunk without the field counts as "not equal". Filters written for 1.0 still work.
 
 ```bash
 # CLI: key=value pairs (repeat for AND), or JSON
@@ -291,7 +290,7 @@ A filter RAGFuse can't read stops with a clear message: exit code 2 in the CLI, 
 
 ## Hybrid search
 
-On Weaviate, RAGFuse can blend keyword search with search by meaning. `alpha` sets the balance:
+On PostgreSQL and Weaviate, RAGFuse can blend keyword search with search by meaning. `alpha` sets the balance:
 0 is keywords only, 1 is meaning only, and 0.5 weighs them equally. Keywords help with exact terms such as
 product codes and names; meaning helps when the question uses different words from the document.
 
@@ -307,7 +306,7 @@ resp = pipe.ask("refund window for order 4127", alpha=0.3)
 The REST API takes `alpha` on `POST` and `GET /query`.
 
 - Giving `alpha` turns hybrid search on by itself. `--hybrid` alone uses
-  `RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA` (default 0.5).
+  `RAGFUSE_VECTOR_STORE_HYBRID_ALPHA` (default 0.5).
 - Keyword matching looks at the chunk text.
 - Chroma, Pinecone and Qdrant use vector search and ignore `hybrid` and `alpha`.
 
@@ -345,23 +344,33 @@ RAGFUSE_VECTOR_STORE_WEAVIATE_URL=http://localhost:8080
 - If gRPC sits on another host or port (behind a proxy, for example), set
   `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_HOST` and `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_PORT` (default 50051).
   Weaviate Cloud needs neither.
-- Each RAGFuse collection is a Weaviate collection named `RAGFuse_<collection>` (dashes become underscores).
+- Each RAGFuse collection is a Weaviate collection named `RAGFuse_<collection>`. Dashes become underscores, so
+  `team-a` and `team_a` can't both exist: the second one is refused with a message.
   Set `RAGFUSE_VECTOR_STORE_WEAVIATE_CLASS` to use one fixed collection name instead.
 - RAGFuse brings its own embeddings, so Weaviate needs no vectorizer module.
 - Weaviate lowercases the first letter of field names (`Author` is stored as `author`). Filters accept either spelling.
 
 ---
 
-## Upgrading from 1.0
+## Upgrading
 
-- Run `pip install -U ragfuse-ai`, plus your extras (for example `pip install -U "ragfuse-ai[weaviate]"`). 1.1 needs Python 3.11.5 or newer.
+**From 1.1 to 1.2:** run `pip install -U ragfuse-ai`, plus your extras.
+
+- Ingesting a file replaces what was stored under the same source: the path as you typed it (in any spelling), or the
+  name of an upload. If two folders share one collection, ingest files that have the same relative path, such as
+  `README.md`, by their full path so they stay apart.
+- Without an API token, the server now refuses requests that a browser sends from another website. Programs, the API's
+  own page and apps on your machine work as before.
+- `RAGFUSE_VECTOR_STORE_HYBRID_ALPHA` replaces `RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA`, which still works.
+
+**From 1.0 to 1.1:**
+
+- Run `pip install -U ragfuse-ai`, plus your extras (for example `pip install -U "ragfuse-ai[weaviate]"`). RAGFuse needs Python 3.11.5 or newer.
 - Weaviate now runs on the v4 client. Self-hosted servers must expose the gRPC port (50051) as well as HTTP.
   Collections keep their names, so data ingested with 1.0 is still found.
 - Weaviate collections created by 1.0 store `source` as words, so text filters on them match words rather than
   the exact value; RAGFuse logs a warning when that happens. Re-ingest into a new collection for exact matches.
-- Chunks ingested with 1.0 have random IDs, so ingesting the same file again after upgrading adds one more copy.
-  To clean up, run `ragfuse purge --yes` on the collection and ingest your files again. From 1.1 on, ingesting an
-  unchanged file again stores nothing new.
+- Chunks ingested with 1.0 have random IDs. Ingest the file again and 1.2 replaces them, extra copies included.
 - If you build `WeaviateStore` yourself, its `class_name` argument is now `collection_name` (the old name still
   works, with a deprecation warning).
 - `--alpha` (or `alpha` in the API and in `ask()`) now turns hybrid search on by itself.
@@ -440,8 +449,9 @@ Common vars:
 | `RAGFUSE_LLM_PROVIDER` | `gemini` |
 | `GEMINI_API_KEY` | Google AI Studio key (or `RAGFUSE_LLM_API_KEY_GEMINI`) |
 | `RAGFUSE_LLM_MODEL` | default `gemini-3.8-flash` |
-| `RAGFUSE_VECTOR_STORE_PROVIDER` | `chroma` \| `pinecone` \| `weaviate` \| `qdrant` |
+| `RAGFUSE_VECTOR_STORE_PROVIDER` | `chroma` \| `pinecone` \| `weaviate` \| `qdrant` \| `pgvector` |
 | `RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY` | Chroma persistence folder (e.g., `./chroma_db`) |
+| `RAGFUSE_VECTOR_STORE_HYBRID_ALPHA` | Balance `--hybrid` uses: 0 = keywords, 1 = meaning (default 0.5) |
 | `RAGFUSE_EMBEDDINGS_MODEL` | HF sentence-transformer model (default `all-MiniLM-L6-v2`) |
 | **Pinecone** | |
 | `RAGFUSE_VECTOR_STORE_PINECONE_API_KEY` | `pcsk_...` |
@@ -454,11 +464,12 @@ Common vars:
 | `RAGFUSE_VECTOR_STORE_WEAVIATE_CLASS` | Optional: one fixed collection name instead of `RAGFuse_<collection>` |
 | `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_HOST` | Optional: gRPC host, when it differs from the URL's host |
 | `RAGFUSE_VECTOR_STORE_WEAVIATE_GRPC_PORT` | Optional: gRPC port (default 50051) |
-| `RAGFUSE_VECTOR_STORE_WEAVIATE_HYBRID_ALPHA` | Balance `--hybrid` uses: 0 = keywords, 1 = meaning (default 0.5) |
 | **Qdrant** | [setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/vector-qdrant.md) |
 | `RAGFUSE_VECTOR_STORE_QDRANT_URL` | `http://localhost:6333` or a Qdrant Cloud URL. Unset: embedded mode |
 | `RAGFUSE_VECTOR_STORE_QDRANT_API_KEY` | Qdrant Cloud API key |
 | `RAGFUSE_VECTOR_STORE_QDRANT_PATH` | Embedded mode folder (default `./qdrant_db`) |
+| **PostgreSQL (pgvector)** | [setup](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/providers/vector-pgvector.md) |
+| `RAGFUSE_VECTOR_STORE_PGVECTOR_URL` | `postgresql://user:password@host:5432/database` |
 | `TOKENIZERS_PARALLELISM` | set `false` to silence HF tokenizers warning |
 
 API security and limits:
@@ -567,7 +578,7 @@ docs/
 
 ## Roadmap
 
-- **1.2.0:** PostgreSQL with pgvector ([#9](https://github.com/github-AmanSinghRajput/RAGFuse/issues/9)), reranking for sharper answers, and answers that stream as they are written.
+- **1.3.0:** reranking for sharper answers, and answers that stream as they are written.
 - **Later:** Mistral and Cohere as LLMs, more file types, and letting Chroma embed directly instead of embedding twice.
 
 Ideas and votes are welcome in [Discussions](https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8).

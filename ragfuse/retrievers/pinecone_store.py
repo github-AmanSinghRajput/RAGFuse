@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import logging
 import os
 from uuid import uuid4
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Collection, Dict, List, Optional, Tuple
 
 from pinecone import Pinecone, ServerlessSpec
 
 from ..interfaces import VectorStore
 from ..filters import normalize
 from ..models import Document, VectorStoreError
+
+
+logger = logging.getLogger(__name__)
+
+_MAX_TOP_K = 10_000  # Pinecone's limit for one query
+_MAX_DELETE = 1_000  # and for one delete by ID
 
 
 def _sanitize_metadata(meta: Dict[str, Any]) -> Dict[str, Any]:
@@ -157,6 +164,27 @@ class PineconeStore(VectorStore):
             self.index.delete(ids=document_ids, namespace=self.namespace)
         except Exception as e:
             raise VectorStoreError(f"Pinecone delete failed: {e}") from e
+
+    def delete_source(self, source: str, keep_ids: Collection[str] = ()) -> int:
+        # Pinecone can't exclude IDs from a delete, so look the source's IDs up first.
+        try:
+            res = self.index.query(
+                vector=[1.0] + [0.0] * (self.dimension - 1),  # any direction; the filter does the work
+                top_k=_MAX_TOP_K,
+                include_metadata=False,
+                include_values=False,
+                namespace=self.namespace,
+                filter={"source": {"$eq": source}},
+            )
+            keep = set(keep_ids)
+            if len(res.matches or []) == _MAX_TOP_K:
+                logger.warning("Pinecone: %s has over %d chunks; old ones beyond that may remain.", source, _MAX_TOP_K)
+            stale = [m.id for m in res.matches or [] if m.id not in keep]
+        except Exception as e:
+            raise VectorStoreError(f"Pinecone delete_source failed: {e}") from e
+        for start in range(0, len(stale), _MAX_DELETE):
+            self.delete_documents(stale[start:start + _MAX_DELETE])
+        return len(stale)
 
     def purge_namespace(self) -> None:
         """Dangerous: delete all vectors in the current namespace."""

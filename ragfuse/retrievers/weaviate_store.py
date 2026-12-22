@@ -10,10 +10,11 @@ use the same names and properties and keep working.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import uuid
 import warnings
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Collection, Dict, List, Mapping, Optional, Set, Tuple, Union
 from urllib.parse import urlparse
 
 import weaviate
@@ -23,9 +24,9 @@ from weaviate.classes.init import AdditionalConfig, Auth, Timeout
 from weaviate.classes.query import Filter, HybridFusion, MetadataQuery
 from weaviate.exceptions import WeaviateBaseError
 
-from ..filters import normalize
+from ..filters import MEMBERSHIP, RANGES, normalize
 from ..interfaces import VectorStore
-from ..models import Document, VectorStoreError
+from ..models import CollectionNameError, Document, VectorStoreError
 
 logger = logging.getLogger("ragfuse.weaviate")
 
@@ -57,8 +58,20 @@ _OPERATORS = {
     "$lt": "less_than",
     "$lte": "less_or_equal",
     "$in": "contains_any",
-    "$nin": "contains_none",
 }
+_COMPARABLE = {
+    DataType.TEXT: str,
+    DataType.TEXT_ARRAY: str,
+    DataType.INT: (int, float),
+    DataType.NUMBER: (int, float),
+    DataType.BOOL: bool,
+}
+# The collection's description records the name it was made for: "team-a" and "team_a"
+# both become RAGFuse_team_a, because Weaviate names can't hold '-'.
+_DESCRIPTION = "RAGFuse chunks (vectors made by RAGFuse)"
+_MADE_FOR = re.compile(r" for collection '(.+)'$")
+_MAX_RESULTS = 10_000  # Weaviate's default QUERY_MAXIMUM_RESULTS
+_DELETE_BATCH = 1_000
 _warned: Set[str] = set()
 
 
@@ -182,7 +195,54 @@ def to_weaviate_filter(normalized: Optional[Dict[str, Any]]):
     if key == "$or":
         return Filter.any_of([to_weaviate_filter(c) for c in value])
     ((op, arg),) = value.items()
-    return getattr(Filter.by_property(property_name(key)), _OPERATORS[op])(arg)
+    field = property_name(key)
+    if op == "$nin":  # contains_none needs Weaviate 1.33
+        unequal = [Filter.by_property(field).not_equal(v) for v in arg]
+        return unequal[0] if len(unequal) == 1 else Filter.all_of(unequal)
+    return getattr(Filter.by_property(field), _OPERATORS[op])(arg)
+
+
+def _comparable(value: Any, data_type: DataType) -> bool:
+    if data_type is DataType.INT and isinstance(value, float) and not value.is_integer():
+        return False
+    expected = _COMPARABLE.get(data_type)
+    if expected is None:  # a type RAGFuse doesn't create, such as date: let Weaviate decide
+        return True
+    return isinstance(value, expected) and isinstance(value, bool) == (expected is bool)
+
+
+def prune_filter(normalized: Dict[str, Any], properties: Mapping[str, DataType]) -> Union[bool, Dict[str, Any]]:
+    """
+    Settle the conditions Weaviate would reject: those on a field the collection
+    doesn't have, or comparing it with another type. As on the other stores, no
+    chunk equals such a value ($eq, $in and ranges are false) and every chunk
+    differs from it ($ne and $nin are true). Returns what is left of the filter,
+    or True / False when nothing is.
+    """
+    ((key, value),) = normalized.items()
+    if key in ("$and", "$or"):
+        decisive = key == "$or"  # one True settles an $or, one False settles an $and
+        kept = []
+        for child in value:
+            pruned = prune_filter(child, properties)
+            if pruned is decisive:
+                return decisive
+            if not isinstance(pruned, bool):
+                kept.append(pruned)
+        if not kept:
+            return not decisive
+        return kept[0] if len(kept) == 1 else {key: kept}
+    ((op, operand),) = value.items()
+    data_type = properties.get(property_name(key))
+    if op in RANGES and data_type is DataType.INT:  # Weaviate takes no 2.5 here; > 2.5 means >= 3
+        if isinstance(operand, float) and not operand.is_integer():
+            up = op in ("$gt", "$gte")
+            op, operand = ("$gte", math.ceil(operand)) if up else ("$lte", math.floor(operand))
+    values = operand if op in MEMBERSHIP else [operand]
+    usable = [v for v in values if data_type is not None and _comparable(v, data_type)]
+    if not usable:
+        return op in ("$ne", "$nin")
+    return {key: {op: usable if op in MEMBERSHIP else operand}}
 
 
 def filter_fields(normalized: Optional[Dict[str, Any]]) -> Set[str]:
@@ -242,6 +302,7 @@ class WeaviateStore(VectorStore):
         grpc_host: Optional[str] = None,
         grpc_port: Optional[int] = None,
         class_name: Optional[str] = None,
+        made_for: Optional[str] = None,
     ) -> None:
         if class_name is not None:  # the 1.0 name for collection_name
             warnings.warn(
@@ -253,6 +314,7 @@ class WeaviateStore(VectorStore):
         if metric not in _METRICS:
             raise VectorStoreError(f"Unknown distance metric {metric!r}; use cosine, dot or l2-squared.")
         self.collection_name = collection_name
+        self.made_for = made_for  # the collection name as the user spells it
         self.metric = metric
         self.batch_size = max(1, int(batch_size))
         self.client = connect(url, api_key, grpc_host, grpc_port)
@@ -270,7 +332,7 @@ class WeaviateStore(VectorStore):
                 try:
                     self.client.collections.create(
                         self.collection_name,
-                        description="RAGFuse chunks (vectors made by RAGFuse)",
+                        description=_DESCRIPTION + (f" for collection '{self.made_for}'" if self.made_for else ""),
                         properties=list(_BASE_PROPERTIES),
                         vector_config=Configure.Vectors.self_provided(
                             vector_index_config=Configure.VectorIndex.hnsw(
@@ -289,6 +351,13 @@ class WeaviateStore(VectorStore):
 
     def _load_properties(self) -> None:
         config = self.collection.config.get()
+        owner = _MADE_FOR.search(config.description or "")
+        if self.made_for and owner and owner.group(1) != self.made_for:
+            raise CollectionNameError(
+                f"Weaviate stores {self.made_for!r} and {owner.group(1)!r} under the same name "
+                f"({self.collection_name}), and it already holds {owner.group(1)!r}. "
+                "Use that spelling, or pick another collection name."
+            )
         self._properties: Dict[str, DataType] = {p.name: p.data_type for p in config.properties}
         # Text fields split into words (collections made by RAGFuse 1.0) can't match exact values.
         self._word_fields: Set[str] = {
@@ -373,8 +442,11 @@ class WeaviateStore(VectorStore):
         try:
             if fields - set(self._properties):
                 self._load_properties()  # another process may have added the field
-                if fields - set(self._properties):
-                    return []  # no chunk has that field, so nothing matches (as on Chroma)
+            if where:
+                pruned = prune_filter(where, self._properties)
+                if pruned is False:
+                    return []
+                where = None if pruned is True else pruned
             self._warn_about_word_filters(fields)
             if query_text:
                 res = self.collection.query.hybrid(
@@ -412,11 +484,30 @@ class WeaviateStore(VectorStore):
         if not document_ids:
             return
         try:
-            self.collection.data.delete_many(
-                where=Filter.by_id().contains_any([object_uuid(i) for i in document_ids])
-            )
+            for start in range(0, len(document_ids), _DELETE_BATCH):
+                batch = [object_uuid(i) for i in document_ids[start:start + _DELETE_BATCH]]
+                self.collection.data.delete_many(where=Filter.by_id().contains_any(batch))
         except WeaviateBaseError as e:
             raise VectorStoreError(f"Weaviate delete failed: {e}") from e
+
+    def delete_source(self, source: str, keep_ids: Collection[str] = ()) -> int:
+        keep = {object_uuid(i) for i in keep_ids}
+        try:
+            found = self.collection.query.fetch_objects(
+                filters=Filter.by_property("source").equal(source),
+                limit=_MAX_RESULTS,
+                return_properties=["source"],
+            ).objects
+            if len(found) == _MAX_RESULTS:  # there may be more than one query can return
+                found = self.collection.iterator(return_properties=["source"])
+            # Compared again here: collections made by RAGFuse 1.0 match words, not the exact source.
+            stale = [
+                str(obj.uuid) for obj in found if obj.properties.get("source") == source and str(obj.uuid) not in keep
+            ]
+        except WeaviateBaseError as e:
+            raise VectorStoreError(f"Weaviate delete failed: {e}") from e
+        self.delete_documents(stale)
+        return len(stale)
 
     def purge_all(self) -> None:
         """Delete the whole collection, then recreate it empty so the store stays usable."""

@@ -64,3 +64,9 @@ def test_weaviate_alpha_out_of_range_is_rejected(monkeypatch):
 
     with pytest.raises(ValueError, match="weaviate_hybrid_alpha"):
         RAGConfig.from_sources()
+
+
+def test_hybrid_alpha_env_setting(monkeypatch):
+    monkeypatch.setenv("RAGFUSE_VECTOR_STORE_HYBRID_ALPHA", "0.7")
+
+    assert RAGConfig.from_sources().vector_store.hybrid_alpha == 0.7

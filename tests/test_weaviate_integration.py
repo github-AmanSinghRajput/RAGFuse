@@ -309,3 +309,62 @@ def test_close_twice_is_safe(store):
     store.close()
     store.close()
     assert store.client is None
+
+
+def test_names_weaviate_cannot_tell_apart_are_refused(make_store):
+    # "team-a" and "team_a" both become RAGFuse_team_a.
+    from ragfuse.models import CollectionNameError
+    from ragfuse.retrievers.weaviate_store import weaviate_collection_name
+
+    tail = uuid.uuid4().hex[:8]
+    dash, underscore = f"t-{tail}", f"t_{tail}"
+    shared = weaviate_collection_name(dash)
+    assert shared == weaviate_collection_name(underscore)
+    _add(make_store(shared, made_for=dash), FRUIT)
+
+    with pytest.raises(CollectionNameError, match=f"'{underscore}'.*'{dash}'"):
+        make_store(shared, made_for=underscore)
+
+    again = make_store(shared, made_for=dash)
+    again.purge_all()
+    with pytest.raises(CollectionNameError):
+        make_store(shared, made_for=underscore)
+
+
+def test_a_collection_without_a_recorded_name_keeps_opening(make_store):
+    # Made by RAGFuse 1.0 or 1.1, or pinned with weaviate_class.
+    old = make_store()
+
+    assert make_store(old.collection_name, made_for="anything").get_collection_stats()["count"] == 0
+
+
+def test_replacing_a_file_in_a_1_0_collection_leaves_similar_names_alone(make_store):
+    # 1.0 indexed `source` by word, so a filter for "notes.txt" also finds "team notes.txt".
+    from weaviate.classes.config import Configure, DataType, Property
+
+    name = f"RAGFuse_t_{uuid.uuid4().hex[:12]}"
+    client = connect(URL)
+    try:
+        client.collections.create(
+            name,
+            vector_config=Configure.Vectors.self_provided(),
+            properties=[Property(name="text", data_type=DataType.TEXT), Property(name="source", data_type=DataType.TEXT)],
+        )
+    finally:
+        client.close()
+    store = make_store(name)
+    _add(store, [Document(s, {"source": s}, doc_id=s) for s in ("notes.txt", "team notes.txt")])
+
+    assert store.delete_source("notes.txt") == 1
+    assert [d.content for d, _ in store.similarity_search(_vec("x"), k=5)] == ["team notes.txt"]
+
+
+def test_replacing_a_file_with_more_chunks_than_one_query_returns(store, monkeypatch):
+    from ragfuse.retrievers import weaviate_store as ws
+
+    monkeypatch.setattr(ws, "_MAX_RESULTS", 5)
+    monkeypatch.setattr(ws, "_DELETE_BATCH", 4)
+    _add(store, [Document(f"c{i}", {"source": "big.txt"}, doc_id=f"c{i}") for i in range(12)])
+
+    assert store.delete_source("big.txt", keep_ids={"c3"}) == 11
+    assert store.get_collection_stats()["count"] == 1

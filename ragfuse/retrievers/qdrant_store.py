@@ -16,7 +16,7 @@ import json
 import logging
 import os
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Collection, Dict, List, Optional, Tuple
 
 from qdrant_client import QdrantClient, models
 
@@ -42,13 +42,15 @@ def point_id(doc_id: str) -> str:
 
 
 def _equals(key: str, value: Any) -> Any:
-    if isinstance(value, float):  # Qdrant matches only strings, ints and booleans exactly
+    # A range, because Qdrant's exact match knows no floats and tells 2 from 2.0. Ranges
+    # compare as floats, so whole numbers too long for a float keep the exact match.
+    if isinstance(value, float) or (type(value) is int and abs(value) <= 2**53):
         return models.FieldCondition(key=key, range=models.Range(gte=value, lte=value))
     return models.FieldCondition(key=key, match=models.MatchValue(value=value))
 
 
 def _any_of(key: str, values: List[Any]) -> Any:
-    if all(isinstance(v, str) for v in values) or all(type(v) is int for v in values):
+    if all(isinstance(v, str) for v in values):
         return models.FieldCondition(key=key, match=models.MatchAny(any=values))
     return models.Filter(should=[_equals(key, v) for v in values])
 
@@ -263,6 +265,19 @@ class QdrantStore(VectorStore):
             )
         except Exception as e:
             raise VectorStoreError(f"Qdrant delete failed: {e}") from e
+
+    def delete_source(self, source: str, keep_ids: Collection[str] = ()) -> int:
+        stale = models.Filter(
+            must=[_equals("source", source)],
+            must_not=[models.HasIdCondition(has_id=[point_id(i) for i in keep_ids])],
+        )
+        try:
+            count = self.client.count(self.collection_name, count_filter=stale, exact=True).count
+            if count:
+                self.client.delete(self.collection_name, points_selector=models.FilterSelector(filter=stale), wait=True)
+        except Exception as e:
+            raise VectorStoreError(f"Qdrant delete failed: {e}") from e
+        return count
 
     def purge_all(self) -> None:
         """Delete every chunk in the collection (the collection itself is recreated empty)."""

@@ -19,6 +19,7 @@ Normalized output is None, a single {field: {"$op": value}}, or
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Dict, List, Mapping, Optional
 
 COMPARISONS = {"$eq", "$ne", "$gt", "$gte", "$lt", "$lte"}
@@ -34,11 +35,11 @@ class FilterError(ValueError):
 
 
 def _is_scalar(value: Any) -> bool:
-    return isinstance(value, (str, int, float, bool))
+    return isinstance(value, (str, bool)) or _is_number(value)
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _combine(op: str, parts: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -55,6 +56,8 @@ def _condition(field: str, op: str, value: Any) -> Dict[str, Any]:
     if op in MEMBERSHIP:
         if not isinstance(value, list) or not value or not all(_is_scalar(v) for v in value):
             raise FilterError(f"{op} on {field!r} needs a non-empty list of strings, numbers or booleans.")
+        if any(isinstance(v, float) for v in value):  # Chroma and Weaviate refuse [1, 2.5]
+            value = [float(v) if _is_number(v) else v for v in value]
     elif op in RANGES:
         if not _is_number(value):
             raise FilterError(f"{op} on {field!r} needs a number.")

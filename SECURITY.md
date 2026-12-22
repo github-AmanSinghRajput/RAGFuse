@@ -31,6 +31,8 @@ Advisories with no fixed release yet, and why they don't reach RAGFuse users:
 
 - The server listens on `127.0.0.1` by default. Serve a network only with
   `RAGFUSE_API_AUTH_ENABLED=true` and a strong `RAGFUSE_API_AUTH_TOKEN`.
+- Without a token, the server refuses requests that a browser sends from another website, so a page you
+  visit can't add files to a server on your machine or spend its LLM credit.
 - Callers can pick a collection name but never a directory on the server.
 - Turn on `RAGFUSE_API_TRUST_PROXY_HEADERS` only behind a reverse proxy that sets `X-Forwarded-For`.
 - Terminate TLS in a reverse proxy or your hosting platform.

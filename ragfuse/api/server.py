@@ -15,6 +15,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from ..pipeline import RAGPipeline
 from ..filters import FilterError, normalize
+from ..models import CollectionNameError
 from ..utils.ocr import IMAGE_SUFFIXES, ocr_available
 from .. import __version__
 
@@ -26,6 +27,12 @@ if not LOGGER.handlers:
     LOGGER.addHandler(_handler)
 LOGGER.setLevel(logging.INFO)
 LOGGER.propagate = False
+
+
+@app.exception_handler(CollectionNameError)
+async def _collection_name_taken(request: Request, exc: CollectionNameError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=400)
+
 
 _RATE_LIMIT_STATE: Dict[str, List[float]] = {}
 # Above this many tracked clients, clients idle for a full window are dropped.
@@ -48,13 +55,12 @@ def _load_config():
     return RAGConfig.from_sources()
 
 
-def _same_directory(a: str, b: Optional[str]) -> bool:
-    if not b:
+def _same_directory(requested: str, configured: Optional[str]) -> bool:
+    """Compares the two paths as text, so a path a caller sent is never looked up on the server's disk."""
+    if not configured:
         return False
-    try:
-        return Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
-    except (OSError, ValueError, RuntimeError):
-        return False
+    a, b = (os.path.abspath(os.path.expanduser(p)) for p in (requested, configured))
+    return a == b
 
 
 def _apply_overrides(
@@ -180,7 +186,8 @@ def _enforce_auth(
 
     presented = _extract_presented_token(authorization, x_api_key)
     expected = cfg.api.auth_token or ""
-    if not presented or not hmac.compare_digest(presented, expected):
+    # As bytes: compare_digest raises on non-ASCII text, which would turn a bad token into a 500.
+    if not presented or not hmac.compare_digest(presented.encode(), expected.encode()):
         _log_event(
             "warning",
             "auth_failed",
@@ -188,6 +195,22 @@ def _enforce_auth(
             client_id=client_id,
         )
         raise HTTPException(status_code=401, detail="Invalid or missing API token.")
+
+
+def _refuse_other_websites(cfg: RAGConfig, *, endpoint: str, client_id: str, request: Optional[Request]) -> None:
+    """
+    Without a token, any web page open in a browser on this computer could post a
+    file to a server on localhost or spend its LLM credit. Browsers label such
+    requests; programs such as curl and the Python clients don't send the label.
+    """
+    headers = getattr(request, "headers", None) or {}
+    if cfg.api.auth_enabled or headers.get("sec-fetch-site") != "cross-site":
+        return
+    _log_event("warning", "cross_site_refused", endpoint=endpoint, client_id=client_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Requests from other websites need an API token. Set RAGFUSE_API_AUTH_ENABLED and RAGFUSE_API_AUTH_TOKEN.",
+    )
 
 
 def _enforce_rate_limit(
@@ -237,6 +260,7 @@ def _authorize_request(
     )
     # Rate limit first, so failed token guesses are throttled too.
     _enforce_rate_limit(cfg, endpoint=endpoint, client_id=client_id)
+    _refuse_other_websites(cfg, endpoint=endpoint, client_id=client_id, request=request)
     _enforce_auth(
         cfg,
         endpoint=endpoint,
@@ -319,8 +343,8 @@ class QueryRequest(BaseModel):
     top_k: int = Field(3, ge=1, le=_MAX_TOP_K)
     collection: Optional[str] = None
     persist_dir: Optional[str] = None
-    hybrid: bool = Field(False, description="Hybrid search (keywords + meaning) at the default balance. Weaviate only; other stores ignore it.")
-    alpha: Optional[float] = Field(None, ge=0.0, le=1.0, description="Hybrid balance, 0 = keywords only, 1 = meaning only. Giving it turns hybrid search on. Weaviate only; other stores ignore it.")
+    hybrid: bool = Field(False, description="Hybrid search (keywords + meaning) at the default balance. Weaviate and pgvector; other stores ignore it.")
+    alpha: Optional[float] = Field(None, ge=0.0, le=1.0, description="Hybrid balance, 0 = keywords only, 1 = meaning only. Giving it turns hybrid search on. Weaviate and pgvector; other stores ignore it.")
     filters: Optional[Dict[str, Any]] = None
 
 
@@ -413,8 +437,8 @@ async def query_docs_get(
     top_k: int = Query(3, ge=1, le=_MAX_TOP_K, description="Number of top matching chunks to retrieve."),
     collection: Optional[str] = Query(None, description="Optional collection/namespace name."),
     persist_dir: Optional[str] = Query(None, description="Must match the server's configured Chroma directory."),
-    hybrid: bool = Query(False, description="Hybrid search (keywords + meaning) at the default balance. Weaviate only; other stores ignore it."),
-    alpha: Optional[float] = Query(None, ge=0.0, le=1.0, description="Hybrid balance, 0 = keywords only, 1 = meaning only. Giving it turns hybrid search on. Weaviate only; other stores ignore it."),
+    hybrid: bool = Query(False, description="Hybrid search (keywords + meaning) at the default balance. Weaviate and pgvector; other stores ignore it."),
+    alpha: Optional[float] = Query(None, ge=0.0, le=1.0, description="Hybrid balance, 0 = keywords only, 1 = meaning only. Giving it turns hybrid search on. Weaviate and pgvector; other stores ignore it."),
     filters: Optional[str] = Query(None, description='JSON metadata filter, e.g. {"source": "docs/sample.txt"}'),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),

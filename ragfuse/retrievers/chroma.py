@@ -1,6 +1,6 @@
 # ragfuse/retrievers/chroma.py
 from __future__ import annotations
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Collection, Dict, List, Optional, Tuple
 import os
 from uuid import uuid4
 
@@ -80,6 +80,16 @@ class ChromaStore(VectorStore):
                 self.db.persist()
         except Exception as e:
             raise VectorStoreError(f"Chroma delete_documents failed: {e}") from e
+
+    def delete_source(self, source: str, keep_ids: Collection[str] = ()) -> int:
+        keep = set(keep_ids)
+        try:
+            stale = [i for i in self.db.get(where={"source": source}, include=[])["ids"] if i not in keep]
+        except Exception as e:
+            raise VectorStoreError(f"Chroma delete_source failed: {e}") from e
+        for start in range(0, len(stale), 1000):  # Chroma limits how many IDs one call may take
+            self.delete_documents(stale[start:start + 1000])
+        return len(stale)
 
     def clear(self) -> None:
         """Optional hook used by pipeline.purge_vector_store()."""

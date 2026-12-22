@@ -124,3 +124,25 @@ def test_ingest_explains_an_unreadable_file_without_a_traceback(monkeypatch):
     assert result.exit_code == 1
     assert 'note.png: reading images needs OCR. Install it with: pip install "ragfuse-ai[ocr]"' in result.output
     assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize("error", ["ConfigurationError", "VectorStoreError"])
+@pytest.mark.parametrize("args", [["ask", "q"], ["ingest", "a.txt"], ["delete", "id-1"], ["purge", "--yes"]])
+def test_a_setting_that_cannot_work_is_a_message_not_a_traceback(monkeypatch, args, error):
+    from ragfuse import models
+
+    def refuse(cfg):
+        raise getattr(models, error)("RAGFUSE_VECTOR_STORE_PGVECTOR_URL is missing")
+
+    monkeypatch.setattr(cli, "RAGPipeline", refuse)
+
+    result = CliRunner().invoke(cli.app, args)
+
+    assert result.exit_code == 2
+    assert "RAGFUSE_VECTOR_STORE_PGVECTOR_URL is missing" in _all_output(result)
+    assert "Traceback" not in _all_output(result)
+
+
+def test_tracebacks_never_show_local_variables():
+    # They hold API keys and database passwords.
+    assert cli.app.pretty_exceptions_show_locals is False

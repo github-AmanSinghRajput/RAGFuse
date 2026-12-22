@@ -204,7 +204,9 @@ P = Filter.by_property
         ({"n": {"$lt": 1}}, P("n").less_than(1)),
         ({"n": {"$lte": 1.5}}, P("n").less_or_equal(1.5)),
         ({"source": {"$in": ["a", "b"]}}, P("source").contains_any(["a", "b"])),
-        ({"source": {"$nin": ["a"]}}, P("source").contains_none(["a"])),
+        # contains_none would need Weaviate 1.33
+        ({"source": {"$nin": ["a"]}}, P("source").not_equal("a")),
+        ({"source": {"$nin": ["a", "b"]}}, Filter.all_of([P("source").not_equal("a"), P("source").not_equal("b")])),
         ({"Author": {"$eq": "Dana"}}, P("author").equal("Dana")),
         (
             {"$and": [{"source": {"$eq": "a"}}, {"n": {"$gt": 1}}]},
@@ -262,3 +264,33 @@ def test_the_1_0_class_name_keyword_still_names_the_collection(monkeypatch):
         store = ws.WeaviateStore(url="http://localhost:8080", api_key=None, class_name="LegacyDocs")
 
     assert store.collection_name == "LegacyDocs"
+
+
+# ---- conditions Weaviate would reject ---------------------------------------------
+
+PROPS = {"source": DataType.TEXT, "n": DataType.INT, "ok": DataType.BOOL, "when": DataType.DATE}
+
+
+@pytest.mark.parametrize(
+    "where, expected",
+    [
+        ({"source": {"$eq": "a"}}, {"source": {"$eq": "a"}}),
+        ({"nope": {"$eq": "a"}}, False),
+        ({"nope": {"$ne": "a"}}, True),
+        ({"$or": [{"nope": {"$gt": 1}}, {"source": {"$eq": "a"}}]}, {"source": {"$eq": "a"}}),
+        ({"$or": [{"nope": {"$nin": [1]}}, {"source": {"$eq": "a"}}]}, True),
+        ({"$and": [{"nope": {"$eq": 1}}, {"source": {"$eq": "a"}}]}, False),
+        ({"$and": [{"nope": {"$ne": 1}}, {"source": {"$ne": "a"}}, {"n": {"$gt": 1}}]},
+         {"$and": [{"source": {"$ne": "a"}}, {"n": {"$gt": 1}}]}),
+        ({"$and": [{"nope": {"$ne": 1}}, {"nope": {"$ne": 2}}]}, True),
+        ({"n": {"$in": [1, "x", True]}}, {"n": {"$in": [1]}}),  # True is not the number 1
+        ({"ok": {"$eq": 1}}, False),
+        ({"n": {"$gt": -2.5}}, {"n": {"$gte": -2}}),
+        ({"n": {"$lt": 2.5}}, {"n": {"$lte": 2}}),
+        ({"n": {"$lt": 2.0}}, {"n": {"$lt": 2.0}}),
+        ({"when": {"$eq": "2026-01-01T00:00:00Z"}}, {"when": {"$eq": "2026-01-01T00:00:00Z"}}),
+    ],
+    ids=str,
+)
+def test_prune_filter(where, expected):
+    assert ws.prune_filter(where, PROPS) == expected

@@ -18,6 +18,11 @@ class ConfigurationError(RAGFuseError):
     pass
 
 
+class CollectionNameError(ConfigurationError):
+    """Raised when a collection name would share storage with a differently spelled one."""
+    pass
+
+
 class DocumentProcessingError(RAGFuseError):
     """Raised when document processing fails."""
     pass

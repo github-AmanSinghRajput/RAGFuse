@@ -224,3 +224,72 @@ def test_alpha_reaches_pipeline_and_pipeline_is_closed(server):
         {"hybrid": False, "alpha": 0.75},
     ]
     assert _FakePipeline.closed == 2
+
+
+def test_a_folder_from_a_caller_is_never_looked_up_on_disk(server, tmp_path):
+    # A link to the configured folder is another path. Following it would tell callers what exists.
+    (tmp_path / "db").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "db")
+
+    linked = _client(server).post("/query", json={"question": "q", "persist_dir": str(tmp_path / "link")})
+    spelled = _client(server).post("/query", json={"question": "q", "persist_dir": str(tmp_path / "x" / ".." / "db")})
+
+    assert (linked.status_code, spelled.status_code) == (400, 200)
+
+
+@pytest.fixture
+def with_token(monkeypatch, server):
+    monkeypatch.setenv("RAGFUSE_API_AUTH_ENABLED", "true")
+    monkeypatch.setenv("RAGFUSE_API_AUTH_TOKEN", "right-token")
+    return server
+
+
+def test_a_token_with_odd_characters_is_refused_not_a_server_error(with_token):
+    resp = _client(with_token).post("/query", json={"question": "q"}, headers={"X-API-Key": "tök€n".encode()})
+
+    assert resp.status_code == 401
+
+
+def test_another_website_cannot_use_a_server_without_a_token(server):
+    client = _client(server)
+    elsewhere = {"Sec-Fetch-Site": "cross-site"}
+
+    answers = [
+        client.post("/ingest", files={"files": ("a.txt", b"planted", "text/plain")}, headers=elsewhere),
+        client.post("/query", json={"question": "q"}, headers=elsewhere),
+        client.get("/query", params={"question": "q"}, headers=elsewhere),
+        client.request("DELETE", "/documents", json={"ids": ["x"]}, headers=elsewhere),
+        client.post("/purge", json={"confirm": True}, headers=elsewhere),
+    ]
+
+    assert [r.status_code for r in answers][:3] == [403, 403, 403]
+    assert all(r.status_code in (403, 404, 405) for r in answers)
+    assert _FakePipeline.created == []
+
+
+@pytest.mark.parametrize("site", ["same-origin", "same-site", "none"])
+def test_the_api_page_and_local_apps_still_work_without_a_token(server, site):
+    resp = _client(server).post("/query", json={"question": "q"}, headers={"Sec-Fetch-Site": site})
+
+    assert resp.status_code == 200
+
+
+def test_another_website_with_the_token_is_let_in(with_token):
+    resp = _client(with_token).post(
+        "/query", json={"question": "q"}, headers={"Sec-Fetch-Site": "cross-site", "X-API-Key": "right-token"}
+    )
+
+    assert resp.status_code == 200
+
+
+def test_a_collection_name_that_is_taken_is_a_400(server, monkeypatch):
+    from ragfuse.models import CollectionNameError
+
+    def refuse(cfg):
+        raise CollectionNameError("already holds 'team-a'")
+
+    monkeypatch.setattr(server, "RAGPipeline", refuse)
+
+    resp = _client(server).post("/query", json={"question": "q", "collection": "team_a"})
+
+    assert (resp.status_code, resp.json()) == (400, {"detail": "already holds 'team-a'"})

@@ -44,7 +44,7 @@ RAGFUSE_VECTOR_STORE_QDRANT_API_KEY=<your key>
 - **Collection name:** `RAGFUSE_VECTOR_STORE_COLLECTION` (or `--collection`) is used as the Qdrant collection name as is. RAGFuse creates it on first use, with cosine distance and the embedding model's dimension. Reopening it with a model of another dimension is an error that names both.
 - **Filters:** the shared filter language works as on every store, for example `--filter source=notes.txt` or `{"chunk_index": {"$gte": 2}}`. On a server, RAGFuse indexes `source` and `chunk_index` for you. For large collections, add a [payload index](https://qdrant.tech/documentation/concepts/indexing/#payload-index) for any other field you filter on.
 - **IDs:** chunk IDs that aren't UUIDs (for example your own `doc-1`) are kept. RAGFuse stores them alongside a stable UUID, because Qdrant needs one.
-- **Hybrid search** (`--hybrid` / `--alpha`) is Weaviate only. On Qdrant, `ask` uses vector search.
+- **Hybrid search** (`--hybrid` / `--alpha`) works on PostgreSQL and Weaviate. On Qdrant, `ask` uses vector search.
 
 ## What we tested
 

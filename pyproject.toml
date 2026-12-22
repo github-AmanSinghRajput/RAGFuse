@@ -1,7 +1,7 @@
 [project]
 name = "ragfuse-ai"
-version = "1.1.0"
-description = "Ask questions about your own documents and get answers with their sources. Swap the vector database (Chroma, Pinecone, Weaviate, Qdrant) or the LLM (OpenAI, Claude, Gemini, Ollama, LM Studio, local Hugging Face) in one setting."
+version = "1.2.0"
+description = "Ask questions about your own documents and get answers with their sources. Swap the vector database (Chroma, Pinecone, Weaviate, Qdrant, PostgreSQL with pgvector) or the LLM (OpenAI, Claude, Gemini, Ollama, LM Studio, local Hugging Face) in one setting."
 authors = [
     { name = "Aman Singh Rajput", email = "rajput.aman900@gmail.com" }
 ]
@@ -21,6 +21,8 @@ keywords = [
     "pinecone",
     "weaviate",
     "qdrant",
+    "pgvector",
+    "postgresql",
     "ollama",
     "openai",
     "anthropic",
@@ -89,6 +91,8 @@ anthropic = ["anthropic>=2.22,<3"]
 gemini = ["google-genai>=3.11,<4"]
 # Qdrant vector store (embedded or server)
 qdrant = ["qdrant-client>=1.20,<2"]
+# PostgreSQL with the pgvector extension
+pgvector = ["psycopg[binary]>=3.2.2,<4"]
 # OCR for scanned PDF pages and PNG/JPEG images: Docling's layout model plus RapidOCR
 ocr = ["docling[rapidocr]>=2.159,<3"]
 dev = [

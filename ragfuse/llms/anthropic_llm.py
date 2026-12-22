@@ -10,7 +10,7 @@ Install with ``pip install "ragfuse-ai[anthropic]"`` and set
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import anthropic
 
@@ -26,6 +26,10 @@ DEFAULT_MAX_TOKENS = 16000
 # On a policy decline, the API retries on a fallback model in the same call.
 # Models without a fallback simply run alone.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+ANTHROPIC_HOST = "api.anthropic.com"
+# The SDK refuses a plain request that could run past 10 minutes, which it counts as
+# more output tokens than this (3600 s * tokens / 128,000 > 600 s). Longer ones stream.
+MAX_PLAIN_TOKENS = 21_333
 
 
 class AnthropicLLM(LLMProvider):
@@ -47,14 +51,27 @@ class AnthropicLLM(LLMProvider):
     ) -> None:
         self.model = model or DEFAULT_MODEL
         self.max_tokens = int(max_tokens or DEFAULT_MAX_TOKENS)
-        # Server-side fallbacks are a feature of Anthropic's own API, not of gateways.
-        self.refusal_fallbacks = refusal_fallbacks and not base_url
         options: Dict[str, Any] = {}
         if api_key:
             options["api_key"] = api_key
         if base_url:
             options["base_url"] = base_url
         self.client = anthropic.Anthropic(**options)
+        # Server-side fallbacks are a feature of Anthropic's own API, not of gateways. Ask the
+        # client where it points: the SDK also reads a gateway from ANTHROPIC_BASE_URL.
+        self.refusal_fallbacks = refusal_fallbacks and self.client.base_url.host == ANTHROPIC_HOST
+
+    def _send(self, params: Dict[str, Any]) -> Tuple[Any, Optional[str]]:
+        """The complete reply and its request ID."""
+        messages = self.client.messages
+        if self.refusal_fallbacks:
+            messages = self.client.beta.messages
+            params = {"betas": [FALLBACK_BETA], "fallbacks": "default", **params}
+        if params["max_tokens"] <= MAX_PLAIN_TOKENS:
+            resp = messages.create(**params)
+            return resp, getattr(resp, "_request_id", None)
+        with messages.stream(**params) as stream:
+            return stream.get_final_message(), stream.request_id
 
     def generate_response(
         self,
@@ -75,10 +92,9 @@ class AnthropicLLM(LLMProvider):
         }
         params.update(extra_params or {})
         try:
-            if self.refusal_fallbacks:
-                resp = self.client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **params)
-            else:
-                resp = self.client.messages.create(**params)
+            resp, request_id = self._send(params)
+        except ValueError as e:  # the SDK turned the request down; the key and the network are fine
+            raise LLMError(f"The Claude SDK did not accept this request: {e}") from e
         except Exception as e:
             raise LLMError(
                 f"Anthropic request failed: {e}. Check RAGFUSE_LLM_API_KEY_ANTHROPIC or "
@@ -112,6 +128,6 @@ class AnthropicLLM(LLMProvider):
             metadata={
                 "provider": "anthropic",
                 "usage": {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens},
-                "request_id": getattr(resp, "_request_id", None),
+                "request_id": request_id,
             },
         )

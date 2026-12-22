@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Iterable, List, Optional, Protocol, Tuple
+from typing import Any, Collection, Dict, Iterable, List, Optional, Protocol, Tuple
 
 from .models import Document, LLMResponse
 
@@ -74,6 +74,15 @@ class VectorStore(ABC):
     def get_collection_stats(self) -> Dict[str, Any]:
         """Return store-specific stats: size, dimensions, index info, etc."""
         raise NotImplementedError
+
+    def delete_source(self, source: str, keep_ids: Collection[str] = ()) -> int:
+        """
+        Delete the chunks whose `source` is exactly this one, except those in
+        `keep_ids`, and return how many were deleted. The pipeline calls it after
+        storing a file, so passages that are no longer in the file disappear.
+        A store without it keeps them (this default deletes nothing).
+        """
+        return 0
 
     def close(self) -> None:
         """Release network connections. Stores without any keep this no-op."""

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
+import os
 import time
 import uuid
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Union
+from typing import Any, Dict, Iterable, List, Optional, Set, Union
 from tqdm import tqdm
 from .config import RAGConfig
 from .filters import normalize
@@ -17,8 +19,25 @@ from .providers.registry import (
 from .utils.ocr import IMAGE_SUFFIXES, default_ocr
 from .utils.processors import TextProcessor, PDFProcessor, DocxProcessor, ImageProcessor, is_existing_file
 
+logger = logging.getLogger(__name__)
+
 # Namespace for chunk IDs: the same source and text always give the same ID.
 CHUNK_ID_NAMESPACE = uuid.UUID("5d0f6c1e-2a4b-4f8e-9c3d-7b1a0e6f2d48")
+
+
+def path_spellings(path: Union[str, Path]) -> List[str]:
+    """
+    The ways one file's path may have been typed: as it is now, as a full path, and
+    from the folder RAGFuse runs in. The full path without links comes last.
+    """
+    typed = Path(path)
+    full = typed.parent.resolve() / typed.name
+    names = [str(typed), os.path.abspath(typed)]
+    try:
+        names.append(str(full.relative_to(Path.cwd().resolve())))
+    except ValueError:  # the file is outside that folder
+        pass
+    return [*names, str(full)]
 
 
 def assign_chunk_ids(docs: List[Document]) -> None:
@@ -103,18 +122,25 @@ class RAGPipeline:
         source_names: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """
-        Ingest a list of paths or raw text strings.
+        Ingest a list of paths or raw text strings. A file that was ingested
+        before is replaced: passages no longer in it are deleted.
         `source_names` maps a path to the name to record as its source, e.g. the
         original file name of an upload saved under a temporary path.
         Returns a small report dict (counts, timings).
         """
         t0 = time.time()
         chunked_docs: List[Document] = []
-    
+        current_ids: Dict[str, Set[str]] = {}  # for each file's name, the chunks it has now
+        names_used: Dict[str, str] = {}  # one name per file, even if this call spells it two ways
+
         # 1) Process sources (files or inline text)
         for src in tqdm(documents, desc="Processing files"):
             docs = self._process_source(src)
             name = (source_names or {}).get(str(src))
+            other_names: List[str] = []
+            if not name and is_existing_file(src):
+                other_names = path_spellings(src)
+                name = names_used.setdefault(other_names[-1], other_names[0])
             if name:
                 for d in docs:
                     d.metadata["source"] = name
@@ -122,6 +148,12 @@ class RAGPipeline:
                         d.source = name
             assign_chunk_ids(docs)  # per source, so the same file twice gives the same IDs
             chunked_docs.extend(docs)
+            if name and not docs and Path(src).suffix.lower() in {".pdf", *IMAGE_SUFFIXES}:
+                # More likely an unreadable scan than an emptied file, so delete nothing.
+                logger.warning("%s: no text could be read. Passages stored from it earlier were kept.", name)
+            elif name:
+                for known_as in {name, *other_names}:
+                    current_ids.setdefault(known_as, set()).update(d.doc_id for d in docs if d.doc_id)
 
         # The same file (or text) listed twice gives the same chunk IDs, and stores
         # such as Chroma refuse a write that repeats an ID, so send each chunk once.
@@ -130,9 +162,6 @@ class RAGPipeline:
             unique.setdefault(d.doc_id or f"no-id-{id(d)}", d)
         chunked_docs = list(unique.values())
 
-        if not chunked_docs:
-            return {"documents_ingested": 0, "chunks_indexed": 0, "elapsed_sec": 0.0}
-    
         # 2) Embed in batches
         texts = [d.content for d in chunked_docs]
         all_embeddings: List[List[float]] = []
@@ -146,10 +175,19 @@ class RAGPipeline:
             batch_docs = chunked_docs[i : i + bs]
             batch_embeds = all_embeddings[i : i + len(batch_docs)]
             self.vector_store.add_documents(batch_docs, batch_embeds)
-    
+
+        # 4) Drop passages that are no longer in their file. After storing, so a failure
+        # above loses nothing and the file never disappears from searches in between.
+        delete_source = getattr(self.vector_store, "delete_source", None)
+        removed = 0
+        if callable(delete_source):
+            for known_as, ids in current_ids.items():
+                removed += delete_source(known_as, keep_ids=ids)
+
         return {
-            "documents_ingested": len(documents),
+            "documents_ingested": len(documents) if chunked_docs else 0,
             "chunks_indexed": len(chunked_docs),
+            "chunks_removed": removed,
             "elapsed_sec": round(time.time() - t0, 3),
         }
 
@@ -169,8 +207,8 @@ class RAGPipeline:
 
         Hybrid search (keywords plus meaning) runs when `hybrid` is True or an
         `alpha` is given: 0 = keywords only, 1 = meaning only, default from
-        `vector_store.weaviate_hybrid_alpha`. Stores without hybrid search
-        (Chroma, Pinecone) run a normal vector search instead.
+        `vector_store.hybrid_alpha`, or 0.5. Stores without hybrid search
+        (Chroma, Pinecone, Qdrant) run a normal vector search instead.
         """
         if alpha is not None and not 0.0 <= float(alpha) <= 1.0:
             raise ValueError(f"alpha must be between 0 and 1, got {alpha}.")
@@ -181,9 +219,11 @@ class RAGPipeline:
         search: Dict[str, Any] = {"query_embedding": q_emb, "k": int(k), "filters": where}
         if (hybrid or alpha is not None) and getattr(self.vector_store, "supports_hybrid", False):
             search["query_text"] = query
-            search["alpha"] = (
-                float(alpha) if alpha is not None else self.config.vector_store.weaviate_hybrid_alpha
-            )
+            if alpha is None:
+                alpha = self.config.vector_store.hybrid_alpha
+            if alpha is None:
+                alpha = self.config.vector_store.weaviate_hybrid_alpha
+            search["alpha"] = float(alpha)
         results = self.vector_store.similarity_search(**search)
         return [doc for (doc, _) in results]
 

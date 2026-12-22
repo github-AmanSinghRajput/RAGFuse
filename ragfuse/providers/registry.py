@@ -94,6 +94,8 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
             metric="cosine",
             grpc_host=cfg.vector_store.weaviate_grpc_host,
             grpc_port=cfg.vector_store.weaviate_grpc_port,
+            # weaviate_class pins one Weaviate collection whatever the RAGFuse name is.
+            made_for=None if cfg.vector_store.weaviate_class else cfg.vector_store.collection,
         )
 
     if provider == "qdrant":
@@ -107,6 +109,22 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
             url=cfg.vector_store.qdrant_url,
             api_key=cfg.vector_store.qdrant_api_key,
             path=cfg.vector_store.qdrant_path,
+        )
+
+    if provider == "pgvector":
+        if not cfg.vector_store.pgvector_url:
+            raise ConfigurationError(
+                "pgvector selected but RAGFUSE_VECTOR_STORE_PGVECTOR_URL is missing. "
+                "Example: postgresql://user:password@localhost:5432/database"
+            )
+        try:
+            from ..retrievers.pgvector_store import PgVectorStore
+        except ImportError as exc:  # psycopg missing, or installed without its binary part
+            raise _missing_extra("PostgreSQL", "pgvector", exc) from exc
+        return PgVectorStore(
+            url=cfg.vector_store.pgvector_url,
+            collection_name=cfg.vector_store.collection,
+            dimension=embedding_provider.get_dimension(),
         )
 
     raise ConfigurationError(f"Unsupported vector store provider: {provider}")

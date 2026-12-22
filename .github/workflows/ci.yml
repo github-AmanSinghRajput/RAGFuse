@@ -34,7 +34,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           activate-environment: true
       - name: Install RAGFuse with the API, test and LLM provider extras
-        run: uv pip install -e ".[api,dev,anthropic,gemini,qdrant]"
+        run: uv pip install -e ".[api,dev,anthropic,gemini,qdrant,pgvector]"
       - name: Run tests
         run: python -m pytest
 
@@ -59,7 +59,7 @@ jobs:
         run: python -m pytest tests/test_ocr.py
 
   integration:
-    name: Weaviate and Qdrant servers (Python 3.12)
+    name: Weaviate, Qdrant and PostgreSQL servers (Python 3.12)
     runs-on: ubuntu-latest
     services:
       weaviate:
@@ -76,9 +76,20 @@ jobs:
         image: qdrant/qdrant:v1.20.4
         ports:
           - 6333:6333
+      postgres:
+        image: pgvector/pgvector:1.0.0-pg18
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_PASSWORD: ragfuse
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 2s
+          --health-retries 30
     env:
       RAGFUSE_TEST_WEAVIATE_URL: http://localhost:8080
       RAGFUSE_TEST_QDRANT_URL: http://localhost:6333
+      RAGFUSE_TEST_PGVECTOR_URL: postgresql://postgres:ragfuse@localhost:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,9 +98,9 @@ jobs:
         with:
           python-version: "3.12"
           activate-environment: true
-      - name: Install RAGFuse with the Weaviate and Qdrant extras
-        run: uv pip install -e ".[api,dev,weaviate,qdrant]"
-      - name: Wait for both servers
+      - name: Install RAGFuse with the database extras
+        run: uv pip install -e ".[api,dev,weaviate,qdrant,pgvector]"
+      - name: Wait for Weaviate and Qdrant
         run: |
           for _ in $(seq 1 120); do
             if curl -fsS http://localhost:8080/v1/.well-known/ready >/dev/null \
@@ -101,9 +112,12 @@ jobs:
           done
           echo "The servers were not ready after 120 s"
           exit 1
-      - name: Run the integration tests against both servers
+      - name: Run the integration tests against the servers
         # -rs lists skipped tests, so a test that silently skipped shows up in the log.
-        run: python -m pytest tests/test_weaviate_integration.py tests/test_qdrant_store.py -o addopts="" -q -rs
+        run: >-
+          python -m pytest -o addopts="" -q -rs
+          tests/test_weaviate_integration.py tests/test_qdrant_store.py
+          tests/test_pgvector_store.py tests/test_store_contract.py
 
   package:
     name: Build and check the package
@@ -139,7 +153,7 @@ jobs:
           python-version: "3.12"
           activate-environment: true
       - name: Install RAGFuse with every extra
-        run: uv pip install ".[api,pinecone,weaviate,hf-local,anthropic,gemini,qdrant,ocr]"
+        run: uv pip install ".[api,pinecone,weaviate,hf-local,anthropic,gemini,qdrant,pgvector,ocr]"
       - name: Audit installed packages (OSV and PyPI advisories)
         # Ignored advisories have no fixed release yet; see SECURITY.md for why
         # each one does not reach RAGFuse users. Revisit when a fix ships.

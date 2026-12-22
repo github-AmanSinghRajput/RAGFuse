@@ -21,6 +21,9 @@ class _FakeFastAPI:
     def post(self, *args, **kwargs):
         return self._decorator
 
+    def exception_handler(self, *args, **kwargs):
+        return self._decorator
+
     @staticmethod
     def _decorator(func):
         return func

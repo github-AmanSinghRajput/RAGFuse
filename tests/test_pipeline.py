@@ -366,3 +366,176 @@ def test_a_failing_llm_setup_closes_the_store_it_opened(monkeypatch):
         RAGPipeline(RAGConfig(llm={"provider": "gemini"}))
 
     assert store.closed
+
+
+# ---- replacing a file that was ingested before ----------------------------------------
+
+import logging
+from pathlib import Path
+
+import pytest
+
+
+
+class _ReplacingStore(_UpsertStore):
+    """Rows by ID, as on every real store, plus delete_source."""
+
+    def delete_source(self, source, keep_ids=()):
+        stale = [i for i, d in self.rows.items() if d.metadata["source"] == source and i not in keep_ids]
+        for i in stale:
+            del self.rows[i]
+        return len(stale)
+
+    def texts(self):
+        return sorted((d.metadata["source"], d.content) for d in self.rows.values())
+
+
+@pytest.fixture
+def pipe(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    p = _pipeline()
+    p.vector_store = _ReplacingStore()
+    return p
+
+
+def _write(path, text):
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_the_source_stays_the_path_as_it_was_typed(pipe, tmp_path):
+    # Filters such as --filter source=/full/path/a.txt rely on it.
+    full = str(_write(tmp_path / "a.txt", "text"))
+
+    pipe.add_documents([full])
+
+    assert pipe.vector_store.texts() == [(full, "text")]
+
+
+@pytest.mark.parametrize("before", ["a.txt", "./a.txt", "{full}", "{linked}"])
+@pytest.mark.parametrize("after", ["a.txt", "./a.txt", "{full}"])
+def test_an_edit_replaces_the_old_passages_whichever_way_the_path_is_typed(pipe, tmp_path, monkeypatch, before, after):
+    # {linked} is the same folder reached through a link, like /tmp on a Mac.
+    real, link = tmp_path / "real", tmp_path / "link"
+    real.mkdir()
+    link.symlink_to(real)
+    monkeypatch.chdir(real)
+    where = {"full": real.resolve() / "a.txt", "linked": link / "a.txt"}
+    before, after = before.format(**where), after.format(**where)
+    _write(real / "a.txt", "old")
+    pipe.add_documents([before])
+
+    _write(real / "a.txt", "new")
+    report = pipe.add_documents([after])
+
+    texts = [t for _, t in pipe.vector_store.texts()]
+    if before == str(where["linked"]):
+        assert "new" in texts  # the old spelling can't be known, so at least nothing is lost
+    else:
+        assert (texts, report["chunks_removed"]) == (["new"], 1)
+
+
+def test_one_file_spelled_two_ways_in_one_call_is_stored_once(pipe, tmp_path):
+    full = _write(tmp_path / "a.txt", "text")
+
+    pipe.add_documents(["a.txt", str(full)])
+
+    assert pipe.vector_store.texts() == [("a.txt", "text")]
+
+
+def test_two_uploads_with_one_name_in_the_same_call_both_stay(pipe, tmp_path):
+    one, two = _write(tmp_path / "tmp1.txt", "first"), _write(tmp_path / "tmp2.txt", "second")
+    names = {str(one): "report.txt", str(two): "report.txt"}
+
+    pipe.add_documents([str(one), str(two)], source_names=names)
+    assert pipe.vector_store.texts() == [("report.txt", "first"), ("report.txt", "second")]
+
+    pipe.add_documents([str(two)], source_names=names)
+    assert pipe.vector_store.texts() == [("report.txt", "second")]
+
+
+def test_an_upload_never_touches_a_file_of_the_servers_own(pipe, tmp_path):
+    upload = _write(tmp_path / "tmp1.txt", "upload")
+    pipe.vector_store.add_documents([Document("mine", {"source": "tmp1.txt"}, doc_id="mine")], [[1.0, 1.0]])
+
+    pipe.add_documents([str(upload)], source_names={str(upload): "report.txt"})
+
+    assert ("tmp1.txt", "mine") in pipe.vector_store.texts()
+
+
+def test_text_typed_by_hand_is_never_replaced(pipe):
+    pipe.add_documents(["first note"])
+
+    report = pipe.add_documents(["second note"])
+
+    assert [t for _, t in pipe.vector_store.texts()] == ["first note", "second note"]
+    assert report["chunks_removed"] == 0
+
+
+def test_an_emptied_text_file_loses_its_passages(pipe, tmp_path):
+    pipe.add_documents([str(_write(tmp_path / "a.txt", "old"))])
+
+    report = pipe.add_documents([str(_write(tmp_path / "a.txt", ""))])
+
+    assert pipe.vector_store.rows == {}
+    assert (report["documents_ingested"], report["chunks_indexed"], report["chunks_removed"]) == (0, 0, 1)
+
+
+def test_a_pdf_that_yields_no_text_keeps_its_passages_and_says_so(pipe, tmp_path, monkeypatch, caplog):
+    scan = tmp_path / "scan.pdf"
+    scan.write_bytes(b"%PDF-1.4")
+    pages = [Document("page one", {"source": "scan.pdf"})]
+    monkeypatch.setattr(pipe, "_process_source", lambda src: [Document(d.content, dict(d.metadata)) for d in pages])
+    pipe.add_documents(["scan.pdf"])
+
+    pages.clear()
+    with caplog.at_level(logging.WARNING, logger="ragfuse.pipeline"):
+        report = pipe.add_documents(["scan.pdf"])
+
+    assert pipe.vector_store.texts() == [("scan.pdf", "page one")]
+    assert report["chunks_removed"] == 0
+    assert "scan.pdf: no text could be read" in caplog.text
+
+
+def test_a_failed_write_deletes_nothing(pipe, tmp_path, monkeypatch):
+    _write(tmp_path / "a.txt", "old")
+    pipe.add_documents(["a.txt"])
+
+    def fail(*args):
+        raise RuntimeError("store is down")
+
+    monkeypatch.setattr(pipe.vector_store, "add_documents", fail)
+    with pytest.raises(RuntimeError):
+        _write(tmp_path / "a.txt", "new")
+        pipe.add_documents(["a.txt"])
+
+    assert pipe.vector_store.texts() == [("a.txt", "old")]
+
+
+def test_a_store_without_delete_source_still_works(tmp_path):
+    pipe = _pipeline()
+
+    assert pipe.add_documents([str(_write(tmp_path / "a.txt", "text"))])["chunks_removed"] == 0
+
+
+@pytest.mark.parametrize(
+    "settings, asked, sent",
+    [({}, None, 0.5), ({"weaviate_hybrid_alpha": 0.2}, None, 0.2), ({"weaviate_hybrid_alpha": 0.2, "hybrid_alpha": 0.0}, None, 0.0),
+     ({"hybrid_alpha": 0.8}, 0.0, 0.0)],
+)
+def test_the_hybrid_balance_comes_from_the_call_then_the_settings(settings, asked, sent):
+    pipe = _pipeline()
+    pipe.config = RAGConfig(vector_store=settings)
+    seen = {}
+
+    class _Hybrid(_Store):
+        supports_hybrid = True
+
+        def similarity_search(self, query_embedding, k=5, filters=None, **kwargs):
+            seen.update(kwargs)
+            return []
+
+    pipe.vector_store = _Hybrid()
+    pipe.ask("q", hybrid=True, alpha=asked)
+
+    assert seen["alpha"] == sent

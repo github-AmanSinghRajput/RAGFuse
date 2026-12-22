@@ -24,7 +24,7 @@ load_dotenv(find_dotenv(usecwd=True))
 # =========================
 
 EmbeddingProviderName = Literal["huggingface", "openai", "cohere"]
-VectorStoreName = Literal["chroma", "pinecone", "weaviate", "qdrant"]
+VectorStoreName = Literal["chroma", "pinecone", "weaviate", "qdrant", "pgvector"]
 LLMProviderName = Literal[
     "openai",             # API
     "anthropic",          # API
@@ -63,12 +63,16 @@ class VectorStoreConfig(BaseModel):
     # Weaviate Cloud picks its own and ignores these.
     weaviate_grpc_host: Optional[str] = None
     weaviate_grpc_port: Optional[int] = Field(None, ge=1, le=65535)
-    # Hybrid search balance: 0 = keywords only, 1 = meaning (vectors) only.
+    # Hybrid search balance (Weaviate and pgvector): 0 = keywords only, 1 = meaning (vectors) only.
+    hybrid_alpha: Optional[float] = Field(None, ge=0.0, le=1.0)
+    # The 1.1 name for the same setting, used when hybrid_alpha is not set.
     weaviate_hybrid_alpha: float = Field(0.5, ge=0.0, le=1.0)
     # Qdrant: a server (url, plus api_key for Qdrant Cloud), or else a local folder (path).
     qdrant_url: Optional[str] = None
     qdrant_api_key: Optional[str] = None
     qdrant_path: Optional[str] = None  # default ./qdrant_db
+    # PostgreSQL with pgvector: postgresql://user:password@host:5432/database
+    pgvector_url: Optional[str] = None
 
 
 class LLMConfig(BaseModel):
@@ -278,6 +282,10 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
         vs["qdrant_api_key"] = v
     if v := get("VECTOR_STORE_QDRANT_PATH"):
         vs["qdrant_path"] = v
+    if v := get("VECTOR_STORE_PGVECTOR_URL"):
+        vs["pgvector_url"] = v
+    if v := get("VECTOR_STORE_HYBRID_ALPHA"):
+        vs["hybrid_alpha"] = float(v)
     if vs:
         cfg["vector_store"] = vs
 
