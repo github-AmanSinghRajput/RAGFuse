@@ -70,3 +70,15 @@ def test_hybrid_alpha_env_setting(monkeypatch):
     monkeypatch.setenv("RAGFUSE_VECTOR_STORE_HYBRID_ALPHA", "0.7")
 
     assert RAGConfig.from_sources().vector_store.hybrid_alpha == 0.7
+
+
+def test_numbers_from_the_environment_are_numbers(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("RAGFUSE_API_PORT", "9001")
+    monkeypatch.setenv("RAGFUSE_LLM_MAX_TOKENS", " 512 ")
+    monkeypatch.setenv("RAGFUSE_LLM_TEMPERATURE", "0.3")
+
+    cfg = RAGConfig.from_sources()
+
+    assert (cfg.api.port, cfg.llm.max_tokens, cfg.llm.temperature) == (9001, 512, 0.3)
+    assert [type(v) for v in (cfg.api.port, cfg.llm.max_tokens, cfg.llm.temperature)] == [int, int, float]

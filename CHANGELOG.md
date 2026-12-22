@@ -16,7 +16,7 @@ All notable changes to this project will be documented here.
 - Weaviate: `team-a` and `team_a` shared one collection, and purging one emptied the other ([#12](https://github.com/github-AmanSinghRajput/RAGFuse/issues/12)). RAGFuse now records which name a collection was made for and refuses the other: exit code 2 in the CLI, HTTP 400 in the API. Collections made by 1.0 and 1.1 have no recorded name and open as before.
 - Claude: a gateway set through `ANTHROPIC_BASE_URL` no longer receives a parameter only Anthropic's own API accepts, and answers longer than 21,333 tokens work ([#14](https://github.com/github-AmanSinghRajput/RAGFuse/issues/14)).
 - Filters: Qdrant now matches `2` with a stored `2.0`, a list may mix whole and decimal numbers on Chroma and Weaviate, and NaN and Infinity are refused with a clear message.
-- CLI: a wrong setting, or a database that can't be reached, is a short message instead of a traceback.
+- CLI: a missing key, a mistyped setting or a database that can't be reached is a short message (exit code 2) instead of a traceback.
 
 ### Security
 - REST API: without a token, requests that a browser sends from another website are refused with HTTP 403. Until now a page you visited could add files to a RAGFuse server running on your machine, or spend its LLM credit, without being able to read the answers.

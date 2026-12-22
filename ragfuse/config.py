@@ -242,7 +242,7 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
     if v := get("EMBEDDINGS_MODEL"):
         emb["model"] = v
     if v := get("EMBEDDINGS_BATCH_SIZE"):
-        emb["batch_size"] = int(v)
+        emb["batch_size"] = v
     if emb:
         cfg["embeddings"] = emb
 
@@ -273,9 +273,9 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
     if v := get("VECTOR_STORE_WEAVIATE_GRPC_HOST"):
         vs["weaviate_grpc_host"] = v
     if v := get("VECTOR_STORE_WEAVIATE_GRPC_PORT"):
-        vs["weaviate_grpc_port"] = int(v)
+        vs["weaviate_grpc_port"] = v
     if v := get("VECTOR_STORE_WEAVIATE_HYBRID_ALPHA"):
-        vs["weaviate_hybrid_alpha"] = float(v)
+        vs["weaviate_hybrid_alpha"] = v
     if v := get("VECTOR_STORE_QDRANT_URL"):
         vs["qdrant_url"] = v
     if v := get("VECTOR_STORE_QDRANT_API_KEY"):
@@ -285,7 +285,7 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
     if v := get("VECTOR_STORE_PGVECTOR_URL"):
         vs["pgvector_url"] = v
     if v := get("VECTOR_STORE_HYBRID_ALPHA"):
-        vs["hybrid_alpha"] = float(v)
+        vs["hybrid_alpha"] = v
     if vs:
         cfg["vector_store"] = vs
 
@@ -296,9 +296,9 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
     if v := get("LLM_MODEL"):
         llm["model"] = v
     if v := get("LLM_TEMPERATURE"):
-        llm["temperature"] = float(v)
+        llm["temperature"] = v
     if v := get("LLM_MAX_TOKENS"):
-        llm["max_tokens"] = int(v)
+        llm["max_tokens"] = v
     if v := get("LLM_STREAMING"):
         llm["streaming"] = v.lower() in {"1", "true", "yes"}
     # keys and endpoints
@@ -329,11 +329,11 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
     # processing
     proc: Dict[str, Any] = {}
     if v := get("PROCESSING_CHUNK_SIZE"):
-        proc["chunk_size"] = int(v)
+        proc["chunk_size"] = v
     if v := get("PROCESSING_CHUNK_OVERLAP"):
-        proc["chunk_overlap"] = int(v)
+        proc["chunk_overlap"] = v
     if v := get("PROCESSING_MAX_DOCUMENTS_PER_QUERY"):
-        proc["max_documents_per_query"] = int(v)
+        proc["max_documents_per_query"] = v
     if proc:
         cfg["processing"] = proc
 
@@ -342,7 +342,7 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
     if v := get("API_HOST"):
         api["host"] = v
     if v := get("API_PORT"):
-        api["port"] = int(v)
+        api["port"] = v
     if v := get("API_DEBUG"):
         api["debug"] = v.lower() in {"1", "true", "yes"}
     if v := get("API_AUTH_ENABLED"):
@@ -354,13 +354,13 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
     if v := get("API_RATE_LIMIT_ENABLED"):
         api["rate_limit_enabled"] = v.lower() in {"1", "true", "yes"}
     if v := get("API_RATE_LIMIT_REQUESTS"):
-        api["rate_limit_requests"] = int(v)
+        api["rate_limit_requests"] = v
     if v := get("API_RATE_LIMIT_WINDOW_SECONDS"):
-        api["rate_limit_window_seconds"] = int(v)
+        api["rate_limit_window_seconds"] = v
     if v := get("API_MAX_UPLOAD_SIZE_MB"):
-        api["max_upload_size_mb"] = int(v)
+        api["max_upload_size_mb"] = v
     if v := get("API_MAX_UPLOAD_FILES"):
-        api["max_upload_files"] = int(v)
+        api["max_upload_files"] = v
     if v := get("API_ALLOWED_UPLOAD_EXTENSIONS"):
         api["allowed_upload_extensions"] = [
             item.strip().lower() for item in v.split(",") if item.strip()

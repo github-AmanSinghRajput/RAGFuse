@@ -7,6 +7,8 @@ from contextlib import contextmanager
 from typing import Any, Dict, Iterator, Optional, List
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from .config import RAGConfig
 from .filters import FilterError, normalize
 from .models import ConfigurationError, DocumentProcessingError, VectorStoreError
@@ -29,6 +31,22 @@ def _open_pipeline(cfg: RAGConfig) -> Iterator[RAGPipeline]:
         raise typer.Exit(code=2) from exc
     with pipe:
         yield pipe
+
+def _load_config(overrides: Dict[str, Any], yaml_path: Optional[Path]) -> RAGConfig:
+    """The settings. One that is missing or mistyped is a message, not a traceback."""
+    try:
+        return RAGConfig.from_sources(
+            dict_config=overrides or None,
+            yaml_path=str(yaml_path) if yaml_path else None,
+        )
+    except ConfigurationError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    except ValidationError as exc:
+        # Name the setting and what is wrong with it. The value stays out: it can be a key.
+        for error in exc.errors(include_input=False, include_url=False):
+            typer.echo(f"{'.'.join(map(str, error['loc']))}: {error['msg']}", err=True)
+        raise typer.Exit(code=2) from exc
 
 def _parse_kv_filters(kvs: List[str]) -> Dict[str, Any]:
     out = {}
@@ -63,10 +81,7 @@ def build_config(
         if persist_dir:
             dict_overrides["vector_store"]["persist_directory"] = persist_dir
 
-    return RAGConfig.from_sources(
-        dict_config=dict_overrides if dict_overrides else None,
-        yaml_path=str(yaml_path) if yaml_path else None,
-    )
+    return _load_config(dict_overrides, yaml_path)
 
 
 def build_server_config(
@@ -82,10 +97,7 @@ def build_server_config(
         if port is not None:
             dict_overrides["api"]["port"] = port
 
-    return RAGConfig.from_sources(
-        dict_config=dict_overrides if dict_overrides else None,
-        yaml_path=str(yaml_path) if yaml_path else None,
-    )
+    return _load_config(dict_overrides, yaml_path)
 
 @app.command()
 def ingest(

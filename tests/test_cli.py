@@ -146,3 +146,74 @@ def test_a_setting_that_cannot_work_is_a_message_not_a_traceback(monkeypatch, ar
 def test_tracebacks_never_show_local_variables():
     # They hold API keys and database passwords.
     assert cli.app.pretty_exceptions_show_locals is False
+
+
+COMMANDS = [["ask", "q"], ["ingest", "a.txt"], ["delete", "id-1"], ["purge", "--yes"], ["serve"]]
+
+
+@pytest.mark.parametrize("args", COMMANDS)
+def test_a_missing_api_key_is_a_message_not_a_traceback(monkeypatch, tmp_path, args):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RAGFUSE_LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+
+    result = CliRunner().invoke(cli.app, args)
+
+    assert result.exit_code == 2
+    assert "OPENAI_API_KEY" in result.output
+    assert isinstance(result.exception, SystemExit)
+
+
+@pytest.mark.parametrize("args", COMMANDS)
+def test_a_mistyped_setting_names_the_setting_and_never_the_keys(monkeypatch, tmp_path, args):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret-value")
+    monkeypatch.setenv("RAGFUSE_VECTOR_STORE_PROVIDER", "postgress")
+
+    result = CliRunner().invoke(cli.app, args)
+
+    assert result.exit_code == 2
+    assert "vector_store.provider" in result.output and "pgvector" in result.output
+    assert "sk-secret-value" not in result.output
+    assert isinstance(result.exception, SystemExit)
+
+
+def test_a_config_file_that_does_not_exist_is_a_message(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(cli.app, ["ask", "q", "--config", "missing.yaml"])
+
+    assert result.exit_code == 2
+    assert "missing.yaml" in result.output
+    assert isinstance(result.exception, SystemExit)
+
+
+NUMBERS = {
+    "EMBEDDINGS_BATCH_SIZE": "embeddings.batch_size",
+    "VECTOR_STORE_WEAVIATE_GRPC_PORT": "vector_store.weaviate_grpc_port",
+    "VECTOR_STORE_WEAVIATE_HYBRID_ALPHA": "vector_store.weaviate_hybrid_alpha",
+    "VECTOR_STORE_HYBRID_ALPHA": "vector_store.hybrid_alpha",
+    "LLM_TEMPERATURE": "llm.temperature",
+    "LLM_MAX_TOKENS": "llm.max_tokens",
+    "PROCESSING_CHUNK_SIZE": "processing.chunk_size",
+    "PROCESSING_CHUNK_OVERLAP": "processing.chunk_overlap",
+    "PROCESSING_MAX_DOCUMENTS_PER_QUERY": "processing.max_documents_per_query",
+    "API_PORT": "api.port",
+    "API_RATE_LIMIT_REQUESTS": "api.rate_limit_requests",
+    "API_RATE_LIMIT_WINDOW_SECONDS": "api.rate_limit_window_seconds",
+    "API_MAX_UPLOAD_SIZE_MB": "api.max_upload_size_mb",
+    "API_MAX_UPLOAD_FILES": "api.max_upload_files",
+}
+
+
+@pytest.mark.parametrize("variable, setting", NUMBERS.items())
+def test_a_number_that_is_not_one_names_the_setting(monkeypatch, tmp_path, variable, setting):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret-value")
+    monkeypatch.setenv(f"RAGFUSE_{variable}", "many")
+
+    result = CliRunner().invoke(cli.app, ["ask", "q"])
+
+    assert result.exit_code == 2
+    assert setting in result.output and "valid" in result.output
+    assert isinstance(result.exception, SystemExit)
