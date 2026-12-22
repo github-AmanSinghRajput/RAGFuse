@@ -283,4 +283,86 @@ def test_the_same_file_twice_in_one_call_is_stored_once(tmp_path):
 
     report = pipe.add_documents([str(notes), str(notes)])
 
-    assert len(pipe.vector_store.rows) == report["chunks_indexed"] // 2
+    assert len(pipe.vector_store.rows) == report["chunks_indexed"]
+    assert report["documents_ingested"] == 2
+
+
+def test_the_same_file_twice_in_one_call_works_on_real_chroma(tmp_path, monkeypatch):
+    # Chroma refuses an upsert that repeats an ID, so the pipeline must send each chunk once.
+    from tests.test_chroma_integration import _CharEmbeddings
+    from ragfuse.retrievers.chroma import ChromaStore
+
+    monkeypatch.setenv("ANONYMIZED_TELEMETRY", "False")
+    notes = tmp_path / "notes.txt"
+    notes.write_text("RAGFuse answers questions about your documents. " * 30, encoding="utf-8")
+    pipe = _pipeline()
+    pipe.vector_store = ChromaStore(
+        embedding_model=_CharEmbeddings(), collection_name="twice", persist_directory=str(tmp_path / "db")
+    )
+
+    report = pipe.add_documents([str(notes), str(notes), "hi", "hi"])
+
+    stored = pipe.vector_store.db._collection.count()
+    pipe.vector_store.close()
+    assert stored == report["chunks_indexed"]
+    assert report["documents_ingested"] == 4
+
+
+def test_keyword_overrides_keep_settings_the_user_never_set(monkeypatch):
+    # Claude and Gemini pick their own model and token limit only for settings left unset,
+    # so merging overrides into a config must not mark every default as chosen.
+    import ragfuse.pipeline as pipeline_module
+
+    seen = {}
+    monkeypatch.setattr(pipeline_module, "create_embedding_provider", lambda cfg: _Embeddings())
+    monkeypatch.setattr(pipeline_module, "create_vector_store", lambda cfg, emb: _Store())
+    monkeypatch.setattr(pipeline_module, "create_llm_provider", lambda cfg: seen.setdefault("llm", cfg.llm) and _LLM())
+
+    pipe = RAGPipeline(RAGConfig(llm={"provider": "anthropic"}), processing={"chunk_size": 300})
+
+    assert pipe.config.processing.chunk_size == 300
+    assert seen["llm"].provider == "anthropic"
+    assert {"model", "max_tokens"}.isdisjoint(seen["llm"].model_fields_set)
+
+
+def test_keyword_overrides_keep_settings_assigned_after_building_the_config(monkeypatch):
+    import ragfuse.pipeline as pipeline_module
+
+    monkeypatch.setattr(pipeline_module, "create_embedding_provider", lambda cfg: _Embeddings())
+    monkeypatch.setattr(pipeline_module, "create_vector_store", lambda cfg, emb: _Store())
+    monkeypatch.setattr(pipeline_module, "create_llm_provider", lambda cfg: _LLM())
+    cfg = RAGConfig()
+    cfg.llm.provider = "ollama"
+    cfg.llm.model = "qwen2.5:7b-instruct"
+
+    pipe = RAGPipeline(cfg, processing={"chunk_size": 300})
+
+    assert (pipe.config.llm.provider, pipe.config.llm.model) == ("ollama", "qwen2.5:7b-instruct")
+    assert "model" in pipe.config.llm.model_fields_set
+    assert pipe.config.llm is not cfg.llm  # the pipeline's config is its own copy
+
+
+def test_a_failing_llm_setup_closes_the_store_it_opened(monkeypatch):
+    # Embedded Qdrant locks its folder; leaving the store open would block the retry.
+    import ragfuse.pipeline as pipeline_module
+    from ragfuse.models import ConfigurationError
+
+    class _ClosingStore(_Store):
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    store = _ClosingStore()
+
+    def _no_key(cfg):
+        raise ConfigurationError("Gemini needs an API key.")
+
+    monkeypatch.setattr(pipeline_module, "create_embedding_provider", lambda cfg: _Embeddings())
+    monkeypatch.setattr(pipeline_module, "create_vector_store", lambda cfg, emb: store)
+    monkeypatch.setattr(pipeline_module, "create_llm_provider", _no_key)
+
+    with pytest.raises(ConfigurationError, match="API key"):
+        RAGPipeline(RAGConfig(llm={"provider": "gemini"}))
+
+    assert store.closed

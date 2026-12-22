@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+import warnings
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
@@ -240,7 +241,15 @@ class WeaviateStore(VectorStore):
         batch_size: int = 64,
         grpc_host: Optional[str] = None,
         grpc_port: Optional[int] = None,
+        class_name: Optional[str] = None,
     ) -> None:
+        if class_name is not None:  # the 1.0 name for collection_name
+            warnings.warn(
+                "WeaviateStore(class_name=...) is deprecated; use collection_name=...",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            collection_name = class_name
         if metric not in _METRICS:
             raise VectorStoreError(f"Unknown distance metric {metric!r}; use cosine, dot or l2-squared.")
         self.collection_name = collection_name

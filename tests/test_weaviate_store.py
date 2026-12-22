@@ -252,3 +252,13 @@ def test_object_uuid():
     assert ws.object_uuid("chunk-1") == ws.object_uuid("chunk-1")
     assert uuid.UUID(ws.object_uuid("chunk-1"))
     assert ws.object_uuid(None) != ws.object_uuid(None)
+
+
+def test_the_1_0_class_name_keyword_still_names_the_collection(monkeypatch):
+    monkeypatch.setattr(ws, "connect", lambda *args: object())
+    monkeypatch.setattr(ws.WeaviateStore, "_ensure_collection", lambda self: None)
+
+    with pytest.warns(DeprecationWarning, match="collection_name"):
+        store = ws.WeaviateStore(url="http://localhost:8080", api_key=None, class_name="LegacyDocs")
+
+    assert store.collection_name == "LegacyDocs"

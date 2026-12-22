@@ -48,8 +48,10 @@ class RAGPipeline:
     def __init__(self, config: Optional[RAGConfig] = None, **config_overrides):
         # Allow overrides as dict (used by notebooks/scripts)
         if config and config_overrides:
-            # If both provided, merge via model_dump + update overrides
-            base = config.model_dump()
+            # If both provided, keep config's sections (copied, so each still knows which
+            # settings the user chose and providers keep their own defaults for the rest)
+            # and replace the sections given as overrides.
+            base = {name: getattr(config, name).model_copy(deep=True) for name in type(config).model_fields}
             base.update(config_overrides)
             self.config = RAGConfig(**base)
         elif config:
@@ -62,7 +64,11 @@ class RAGPipeline:
         # Providers
         self.embedding_provider = create_embedding_provider(self.config)
         self.vector_store = create_vector_store(self.config, self.embedding_provider)
-        self.llm = create_llm_provider(self.config)
+        try:
+            self.llm = create_llm_provider(self.config)
+        except BaseException:
+            self.close()  # embedded Qdrant locks its folder until the store is closed
+            raise
 
         # Processors
         proc_cfg = self.config.processing
@@ -116,6 +122,13 @@ class RAGPipeline:
                         d.source = name
             assign_chunk_ids(docs)  # per source, so the same file twice gives the same IDs
             chunked_docs.extend(docs)
+
+        # The same file (or text) listed twice gives the same chunk IDs, and stores
+        # such as Chroma refuse a write that repeats an ID, so send each chunk once.
+        unique: Dict[str, Document] = {}
+        for d in chunked_docs:
+            unique.setdefault(d.doc_id or f"no-id-{id(d)}", d)
+        chunked_docs = list(unique.values())
 
         if not chunked_docs:
             return {"documents_ingested": 0, "chunks_indexed": 0, "elapsed_sec": 0.0}

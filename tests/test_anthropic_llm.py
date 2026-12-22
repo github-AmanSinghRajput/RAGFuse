@@ -151,13 +151,15 @@ def test_cut_off_before_any_answer_names_the_setting():
         llm.generate_response("q", DOCS)
 
 
-def test_cut_off_after_some_text_returns_it():
+def test_cut_off_after_some_text_returns_it_with_a_warning(caplog):
     llm, _, _ = _llm(_reply(_text("Paris is"), stop_reason="max_tokens"))
 
-    out = llm.generate_response("q", DOCS)
+    with caplog.at_level("WARNING", logger="ragfuse.llms.anthropic_llm"):
+        out = llm.generate_response("q", DOCS)
 
     assert out.text == "Paris is"
     assert out.finish_reason == "max_tokens"
+    assert "RAGFUSE_LLM_MAX_TOKENS" in caplog.text
 
 
 def test_api_failures_become_llm_errors():

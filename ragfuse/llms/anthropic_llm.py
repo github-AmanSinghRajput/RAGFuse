@@ -9,6 +9,7 @@ Install with ``pip install "ragfuse-ai[anthropic]"`` and set
 """
 from __future__ import annotations
 
+import logging
 from typing import Any, Dict, List, Optional
 
 import anthropic
@@ -16,6 +17,8 @@ import anthropic
 from ..interfaces import LLMProvider
 from ..models import Document, LLMError, LLMResponse
 from .prompting import DEFAULT_SYSTEM_PROMPT, context_message
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "claude-opus-5-5"
 # Current Claude models think before they answer, and thinking counts toward max_tokens.
@@ -92,6 +95,12 @@ class AnthropicLLM(LLMProvider):
             raise LLMError(
                 f"Claude used all {params['max_tokens']} output tokens before answering. "
                 "Raise RAGFUSE_LLM_MAX_TOKENS (16000 works well)."
+            )
+        if resp.stop_reason == "max_tokens":
+            logger.warning(
+                "Claude's answer was cut off at %s output tokens. Raise RAGFUSE_LLM_MAX_TOKENS "
+                "(16000 works well) for complete answers.",
+                params["max_tokens"],
             )
 
         usage = resp.usage

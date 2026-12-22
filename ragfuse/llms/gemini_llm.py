@@ -9,6 +9,7 @@ Install with ``pip install "ragfuse-ai[gemini]"`` and set
 """
 from __future__ import annotations
 
+import logging
 from typing import Any, Dict, List, Optional
 
 from google import genai
@@ -17,6 +18,8 @@ from google.genai import types
 from ..interfaces import LLMProvider
 from ..models import Document, LLMError, LLMResponse
 from .prompting import DEFAULT_SYSTEM_PROMPT, context_message
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 # Gemini models think before they answer, and thinking counts toward max_output_tokens.
@@ -104,6 +107,12 @@ class GeminiLLM(LLMProvider):
             raise LLMError(
                 f"Gemini used all {config['max_output_tokens']} output tokens before answering. "
                 "Raise RAGFUSE_LLM_MAX_TOKENS (16000 works well)."
+            )
+        if finish == "MAX_TOKENS":
+            logger.warning(
+                "Gemini's answer was cut off at %s output tokens. Raise RAGFUSE_LLM_MAX_TOKENS "
+                "(16000 works well) for complete answers.",
+                config["max_output_tokens"],
             )
 
         usage = resp.usage_metadata

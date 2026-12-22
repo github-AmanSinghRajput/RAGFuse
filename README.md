@@ -79,7 +79,8 @@ TOKENIZERS_PARALLELISM=false
 ```bash
 # Ingest a file into the default collection
 ragfuse ingest docs/sample.txt
-# Ingesting the same file again updates its chunks; it never stores them twice.
+# Ingesting the same file again never stores its chunks twice.
+# After editing a file, purge the collection and ingest again to drop the old passages.
 
 # Or specify collection / persist-dir (recommended to isolate runs)
 ragfuse ingest docs/sample.txt --collection demo-v1 --persist-dir ./chroma_db
@@ -359,8 +360,10 @@ RAGFUSE_VECTOR_STORE_WEAVIATE_URL=http://localhost:8080
 - Weaviate collections created by 1.0 store `source` as words, so text filters on them match words rather than
   the exact value; RAGFuse logs a warning when that happens. Re-ingest into a new collection for exact matches.
 - Chunks ingested with 1.0 have random IDs, so ingesting the same file again after upgrading adds one more copy.
-  To clean up, run `ragfuse purge --yes` on the collection and ingest your files again. From 1.1 on, re-ingesting
-  a file updates it in place.
+  To clean up, run `ragfuse purge --yes` on the collection and ingest your files again. From 1.1 on, ingesting an
+  unchanged file again stores nothing new.
+- If you build `WeaviateStore` yourself, its `class_name` argument is now `collection_name` (the old name still
+  works, with a deprecation warning).
 - `--alpha` (or `alpha` in the API and in `ask()`) now turns hybrid search on by itself.
 
 ---
