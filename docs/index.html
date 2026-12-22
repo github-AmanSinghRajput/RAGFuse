@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RAGFuse: ask your own documents, get answers with sources</title>
-<meta name="description" content="RAGFuse is an open-source Python toolkit for asking questions about your own documents. The vector database and the LLM are settings: Chroma, Pinecone or Weaviate; OpenAI, Ollama, LM Studio or a local Hugging Face model.">
+<meta name="description" content="RAGFuse is an open-source Python toolkit for asking questions about your own documents. The vector database and the LLM are settings: Chroma, Pinecone, Weaviate or Qdrant; OpenAI, Claude, Gemini, Ollama, LM Studio or a local Hugging Face model.">
 <link rel="canonical" href="https://github-amansinghrajput.github.io/RAGFuse/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RAGFuse">
@@ -84,7 +84,7 @@ h1{font:500 clamp(44px,5.6vw,78px)/1.02 var(--serif);letter-spacing:-.025em;max-
 
 /* ---------- sections ---------- */
 .works{padding:114px 0 24px;display:flex;align-items:center;gap:20px 40px;flex-wrap:wrap;color:var(--muted);font-size:15px}
-.works ul{display:flex;gap:16px 36px;flex-wrap:wrap;list-style:none;padding:0}
+.works ul{display:flex;gap:16px 24px;flex-wrap:wrap;list-style:none;padding:0}
 .works li{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:600;font-size:16px}
 .works img{width:22px;height:22px;mix-blend-mode:multiply}
 section.s{padding:88px 0;scroll-margin-top:24px}
@@ -112,7 +112,7 @@ h3{font:500 23px/1.25 var(--serif);letter-spacing:-.01em}
 .pick{display:flex;align-items:center;gap:18px;padding:16px 20px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
 .pick .lab{font-weight:600;font-size:15px;width:76px}
 .seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--code-bg);padding:4px;border-radius:9px}
-.seg button{appearance:none;border:0;background:none;cursor:pointer;font:500 15px var(--sans);padding:7px 13px;border-radius:6px;color:var(--muted)}
+.seg button{appearance:none;border:0;background:none;cursor:pointer;font:500 15px var(--sans);padding:7px 10px;border-radius:6px;color:var(--muted)}
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed="true"]{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(21,32,58,.14)}
 .files{display:grid;grid-template-columns:minmax(0,1fr)}
@@ -206,6 +206,10 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
   .card dd + dt{margin-top:6px}
   .code pre{padding-right:20px;padding-top:56px}
   .works{padding-top:96px}
+  .works ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;width:100%}
+  .pick{flex-direction:column;align-items:stretch;gap:10px}
+  .pick .lab{width:auto}
+  .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -265,7 +269,10 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
         <li><img src="assets/logos/chroma.png" alt="" width="22" height="22">Chroma</li>
         <li><img src="assets/logos/pinecone.png" alt="" width="22" height="22">Pinecone</li>
         <li><img src="assets/logos/weaviate.png" alt="" width="22" height="22">Weaviate</li>
+        <li><img src="assets/logos/qdrant.png" alt="" width="22" height="22">Qdrant</li>
         <li><img src="assets/logos/openai.svg" alt="" width="22" height="22">OpenAI</li>
+        <li><img src="assets/logos/claude.svg" alt="" width="22" height="22">Claude</li>
+        <li><img src="assets/logos/gemini.svg" alt="" width="22" height="22">Gemini</li>
         <li><img src="assets/logos/ollama.svg" alt="" width="22" height="22">Ollama</li>
         <li><img src="assets/logos/lmstudio.svg" alt="" width="22" height="22">LM Studio</li>
         <li><img src="assets/logos/huggingface.svg" alt="" width="22" height="22">Hugging Face</li>
@@ -276,10 +283,10 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
       <h2 id="how-h">Your documents go in, and answers come back with their sources.</h2>
       <p class="sub">Two parts are settings rather than code: where the chunks are stored, and which model writes the answer.</p>
       <div class="flow">
-        <div class="box"><h3>Your files</h3><p>PDF<br>Word (DOCX)<br>Plain text<br>Text you pass in</p></div><span class="to" aria-hidden="true"></span>
+        <div class="box"><h3>Your files</h3><p>PDF, scanned too<br>Word (DOCX)<br>Plain text<br>PNG and JPEG</p></div><span class="to" aria-hidden="true"></span>
         <div class="box"><h3>Embeddings</h3><p>Hugging Face models, on your machine</p></div><span class="to" aria-hidden="true"></span>
-        <div class="box set"><h3>Vector database</h3><p>Chroma<br>Pinecone<br>Weaviate</p><code>RAGFUSE_VECTOR_STORE_<wbr>PROVIDER</code></div><span class="to" aria-hidden="true"></span>
-        <div class="box set"><h3>LLM</h3><p>OpenAI<br>Ollama<br>LM Studio<br>Local Hugging Face</p><code>RAGFUSE_LLM_PROVIDER</code></div><span class="to" aria-hidden="true"></span>
+        <div class="box set"><h3>Vector database</h3><p>Chroma<br>Pinecone<br>Weaviate<br>Qdrant</p><code>RAGFUSE_VECTOR_STORE_<wbr>PROVIDER</code></div><span class="to" aria-hidden="true"></span>
+        <div class="box set"><h3>LLM</h3><p>OpenAI<br>Claude<br>Gemini<br>Ollama<br>LM Studio<br>Local Hugging Face</p><code>RAGFUSE_LLM_PROVIDER</code></div><span class="to" aria-hidden="true"></span>
         <div class="box"><h3>You get</h3><p>An answer and the passages it came from</p></div>
       </div>
       <p class="ways">Use it from the command line (<code class="ic">ragfuse</code>), from Python (<code class="ic">RAGPipeline</code>) or as a REST API (<code class="ic">ragfuse serve</code>).</p>
@@ -296,11 +303,14 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
             <button type="button" aria-pressed="true" data-v="chroma">Chroma</button>
             <button type="button" aria-pressed="false" data-v="pinecone">Pinecone</button>
             <button type="button" aria-pressed="false" data-v="weaviate">Weaviate</button>
+            <button type="button" aria-pressed="false" data-v="qdrant">Qdrant</button>
           </div>
         </div>
         <div class="pick"><span class="lab" id="llm-lab">LLM</span>
           <div class="seg" role="group" aria-labelledby="llm-lab" data-key="llm">
             <button type="button" aria-pressed="true" data-v="openai">OpenAI</button>
+            <button type="button" aria-pressed="false" data-v="claude">Claude</button>
+            <button type="button" aria-pressed="false" data-v="gemini">Gemini</button>
             <button type="button" aria-pressed="false" data-v="ollama">Ollama</button>
             <button type="button" aria-pressed="false" data-v="lmstudio">LM Studio</button>
             <button type="button" aria-pressed="false" data-v="hf">Hugging Face</button>
@@ -321,10 +331,10 @@ rag.ask("Refund policy?")</pre></div>
       <p class="sub">This setup uses OpenAI for answers and keeps everything else on your machine. To skip the API key, see <a href="#offline">offline mode</a>.</p>
       <div class="steps">
         <div class="step">
-          <div><h3>Install</h3><p class="hint">Python 3.11 or newer.</p></div>
+          <div><h3>Install</h3><p class="hint">Python 3.11.5 or newer.</p></div>
           <div>
             <div class="code"><pre id="qs-install">pip install ragfuse-ai</pre><button class="copy" type="button" data-copy="qs-install">Copy</button></div>
-            <p class="extras">Add extras for what you use: <code class="ic">api</code> for the REST server, <code class="ic">pinecone</code>, <code class="ic">weaviate</code>, or <code class="ic">hf-local</code> for a local Hugging Face model. For example <code class="ic">pip install "ragfuse-ai[api]"</code>.</p>
+            <p class="extras">Add extras for what you use: <code class="ic">api</code> for the REST server, <code class="ic">pinecone</code>, <code class="ic">weaviate</code> or <code class="ic">qdrant</code> for a database, <code class="ic">anthropic</code> or <code class="ic">gemini</code> for Claude or Gemini, <code class="ic">ocr</code> for scanned pages and images, or <code class="ic">hf-local</code> for a local Hugging Face model. For example <code class="ic">pip install "ragfuse-ai[api]"</code>.</p>
           </div>
         </div>
         <div class="step">
@@ -394,36 +404,30 @@ RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct</pre><button class="copy" type="button" da
       <p class="sub">Small on purpose, finished properly. Have a view on the order? Say so in the <a href="https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8">ideas thread</a>.</p>
       <div class="road">
         <div>
-          <h3>Shipped<span class="when">1.0.0, 17 December 2026</span></h3>
+          <h3>Shipped<span class="when">1.1.0, 22 December 2026</span></h3>
           <ul>
-            <li>On PyPI as <code class="ic">ragfuse-ai</code>, published from GitHub with signed releases</li>
-            <li>Chroma, Pinecone and Weaviate</li>
-            <li>OpenAI, Ollama, LM Studio and local Hugging Face models</li>
-            <li>Offline mode</li>
-            <li>A REST API that is local-only by default, with auth and rate limits</li>
-            <li>Tests on Python 3.11 to 3.14, plus a weekly dependency audit</li>
-          </ul>
-        </div>
-        <div>
-          <h3>Next release<span class="when">Being built now</span></h3>
-          <ul>
-            <li>Weaviate on its v4 client</li>
-            <li>Hybrid search with a dial between keywords and meaning</li>
-            <li>One filter language that works on every database</li>
-            <li>Anthropic and Gemini <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/2">#2</a> <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/3">#3</a></li>
-            <li>Qdrant <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/7">#7</a></li>
+            <li>Claude and Gemini <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/2">#2</a> <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/3">#3</a></li>
+            <li>Qdrant, embedded or on a server <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/7">#7</a></li>
             <li>OCR for scanned PDFs and photos <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/6">#6</a></li>
+            <li>One filter language that works on every database</li>
+            <li>Hybrid search with a dial between keywords and meaning</li>
+            <li>Weaviate on its v4 client</li>
             <li>No duplicate chunks when a file is ingested twice <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/5">#5</a></li>
             <li>A guide for hosted OpenAI-compatible APIs <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/4">#4</a></li>
           </ul>
         </div>
         <div>
-          <h3>Later<span class="when">Open for ideas</span></h3>
+          <h3>Next release<span class="when">1.2.0, planned</span></h3>
           <ul>
             <li>PostgreSQL with pgvector <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/9">#9</a></li>
             <li>Reranking for sharper answers</li>
             <li>Answers that stream as they are written</li>
-            <li>Mistral, Groq and Cohere</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Later<span class="when">Open for ideas</span></h3>
+          <ul>
+            <li>Mistral and Cohere</li>
             <li>More file types</li>
           </ul>
         </div>
@@ -497,12 +501,15 @@ class MyLLM(LLMProvider):
 (function () {
   // Settings picker: real lines from env.example for each choice.
   var DB = {
-    chroma: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=chroma", "RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY=./chroma_db"], extra: null, local: true },
+    chroma: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=chroma", "RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY=./chroma_db"], extra: null, local: true, disk: "Chroma" },
     pinecone: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=pinecone", "RAGFUSE_VECTOR_STORE_PINECONE_API_KEY=...", "RAGFUSE_VECTOR_STORE_PINECONE_INDEX=docs"], extra: "pinecone", local: false },
-    weaviate: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=weaviate", "RAGFUSE_VECTOR_STORE_WEAVIATE_URL=http://localhost:8080"], extra: "weaviate", local: true }
+    weaviate: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=weaviate", "RAGFUSE_VECTOR_STORE_WEAVIATE_URL=http://localhost:8080"], extra: "weaviate", local: true },
+    qdrant: { lines: ["RAGFUSE_VECTOR_STORE_PROVIDER=qdrant", "RAGFUSE_VECTOR_STORE_QDRANT_PATH=./qdrant_db"], extra: "qdrant", local: true, disk: "Qdrant" }
   };
   var LLM = {
     openai: { lines: ["RAGFUSE_LLM_PROVIDER=openai", "OPENAI_API_KEY=sk-..."], extra: null, local: false },
+    claude: { lines: ["RAGFUSE_LLM_PROVIDER=anthropic", "ANTHROPIC_API_KEY=sk-ant-..."], extra: "anthropic", local: false },
+    gemini: { lines: ["RAGFUSE_LLM_PROVIDER=gemini", "GEMINI_API_KEY=..."], extra: "gemini", local: false },
     ollama: { lines: ["RAGFUSE_LLM_PROVIDER=ollama", "RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct"], extra: null, local: true },
     lmstudio: { lines: ["RAGFUSE_LLM_PROVIDER=openai", "RAGFUSE_LLM_MODEL=qwen2.5-7b-instruct", "RAGFUSE_LLM_API_BASE_URL=http://localhost:1234/v1", "OPENAI_API_KEY=lm-studio"], extra: null, local: true },
     hf: { lines: ["RAGFUSE_LLM_PROVIDER=huggingface_local", "RAGFUSE_LLM_MODEL=Qwen/Qwen2.5-0.5B-Instruct"], extra: "hf-local", local: true }
@@ -521,7 +528,7 @@ class MyLLM(LLMProvider):
     env.innerHTML = mark(d.lines, "db") + "\n" + mark(l.lines, "llm");
     var extras = [d.extra, l.extra].filter(Boolean);
     var msg = "<b>app.py stays the same</b> whatever you pick.";
-    if (d.local && l.local && state.db === "chroma") msg = "Chroma on disk with a local model: <b>nothing leaves your machine</b>, and app.py stays the same.";
+    if (d.local && l.local && d.disk) msg = d.disk + " on disk with a local model: <b>nothing leaves your machine</b>, and app.py stays the same.";
     if (extras.length) msg += ' Install with <code class="ic">pip install "ragfuse-ai[' + extras.join(",") + ']"</code>.';
     note.innerHTML = msg;
     if (changed) setTimeout(function () { var m = env.querySelector("mark.fresh"); if (m) m.classList.remove("fresh"); }, 700);
