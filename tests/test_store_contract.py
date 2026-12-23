@@ -133,16 +133,48 @@ def test_a_filter_means_the_same_on_every_store(store, where, expected):
     assert "".join(sorted(d.content for d, _ in found)) == expected
 
 
-@pytest.mark.parametrize("op, expected", [("$gt", "bc"), ("$gte", "bc"), ("$lt", "a"), ("$lte", "a"), ("$eq", ""), ("$ne", "abcd")])
-def test_a_decimal_compares_with_a_whole_number_field(request, store, op, expected):
-    if "chroma" in request.node.name and op in ("$gte", "$lt", "$eq", "$ne"):
-        pytest.xfail("Chroma 1.5.9 drops the decimals when it compares with a whole number")
+MIXED = [-2, -1, 0, 1, 2020, 2021, -1.5, -0.5, 0.5, 2.0, 2020.5]  # one field, whole numbers and decimals
+
+COMPARE = {
+    "$eq": lambda v, bound: v == bound,
+    "$ne": lambda v, bound: v != bound,
+    "$gt": lambda v, bound: v > bound,
+    "$gte": lambda v, bound: v >= bound,
+    "$lt": lambda v, bound: v < bound,
+    "$lte": lambda v, bound: v <= bound,
+    "$in": lambda v, bound: v in bound,
+    "$nin": lambda v, bound: v not in bound,
+}
+
+
+@pytest.mark.parametrize("op", COMPARE)
+def test_a_decimal_compares_with_whole_numbers_and_decimals(store, op):
+    docs = [Document(f"v{v}", {"n": v}, doc_id=str(uuid.uuid4()), source="n.txt") for v in MIXED]
+    docs.append(Document("no field", {"other": 1}, doc_id=str(uuid.uuid4()), source="n.txt"))
+    store.add_documents(docs, [_vector(d.content) for d in docs])
+    bounds = [2020.5, 0.5, -0.5, -1.5, 3.25, 2020.0, 2020]
+    if op in ("$in", "$nin"):
+        bounds = [[2020.5], [-1.5, 0.5], [2020, 2020.5], [3.25], [-0.5, 1]]
+
+    wrong = {}
+    for bound in bounds:
+        found = {d.content for d, _ in store.similarity_search(_vector("n"), k=50, filters={"n": {op: bound}})}
+        expected = {f"v{v}" for v in MIXED if COMPARE[op](v, bound)} | ({"no field"} if op in ("$ne", "$nin") else set())
+        if found != expected:
+            wrong[str(bound)] = {"extra": sorted(found - expected), "missing": sorted(expected - found)}
+
+    assert wrong == {}
+
+
+def test_a_decimal_works_inside_and_and_or(store):
     docs = [Document(text, dict(meta), doc_id=str(uuid.uuid4()), source=meta["source"]) for text, meta in CHUNKS]
     store.add_documents(docs, [_vector(text) for text, _ in CHUNKS])
 
-    found = store.similarity_search(_vector("abcd"), k=10, filters={"year": {op: 2020.5}})
+    def found(where):
+        return "".join(sorted(d.content for d, _ in store.similarity_search(_vector("abcd"), k=10, filters=where)))
 
-    assert "".join(sorted(d.content for d, _ in found)) == expected
+    assert found({"year": {"$gte": 2020.5, "$lt": 2021.5}}) == "b"
+    assert found({"$or": [{"year": {"$lt": 2020.5}}, {"$and": [{"done": False}, {"year": {"$gte": 2021.5}}]}]}) == "ac"
 
 
 # ---- deleting one source ----------------------------------------------------------

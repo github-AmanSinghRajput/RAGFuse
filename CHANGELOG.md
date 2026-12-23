@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented here.
 
+## [Unreleased]
+
+### Fixed
+- Chroma: a filter that compares a whole-number field with a decimal, such as `{"year": {"$gte": 2020.5}}`, gives the same result as on the other stores ([#16](https://github.com/github-AmanSinghRajput/RAGFuse/issues/16)). Chroma 1.5.9 cuts `2020.5` down to `2020` first ([chroma-core/chroma#7491](https://github.com/chroma-core/chroma/issues/7491)), so chunks from 2020 were returned or left out by mistake.
+
 ## [1.2.0] - 2026-12-22
 
 ### Added

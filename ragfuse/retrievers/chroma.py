@@ -9,7 +9,7 @@ from langchain_core.documents import Document as LCDocument
 from langchain_core.embeddings import Embeddings
 
 from ..interfaces import VectorStore
-from ..filters import normalize
+from ..filters import LOGICAL, MEMBERSHIP, RANGES, normalize
 from ..models import Document, VectorStoreError
 
 def _to_lc(doc: Document) -> LCDocument:
@@ -18,6 +18,29 @@ def _to_lc(doc: Document) -> LCDocument:
 def _from_lc(lc_doc: LCDocument, score: float | None = None) -> Tuple[Document, float]:
     d = Document(content=lc_doc.page_content, metadata=dict(lc_doc.metadata or {}))
     return d, (score if score is not None else 0.0)
+
+def _where(node: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Chroma cuts a decimal such as 2020.5 down to 2020 before it compares it with
+    whole numbers (chroma-core/chroma#7491, still open in 1.5.9). Only that one
+    whole number comes out wrong, so it is added or left out here.
+    """
+    (key, spec), = node.items()
+    if key in LOGICAL:
+        return {key: [_where(child) for child in spec]}
+    (op, value), = spec.items()
+    values = value if op in MEMBERSHIP else [value]
+    decimals = [v for v in values if isinstance(v, float) and not v.is_integer()]
+    # Cutting goes towards zero, so each range operator is wrong on one side of it only.
+    if op in RANGES and decimals and (value > 0) != (op in ("$gte", "$lt")):
+        return node
+    cut = sorted({int(v) for v in decimals} - {v for v in values if v not in decimals})
+    if not cut:
+        return node
+    if op in ("$ne", "$nin", "$gt", "$lt"):  # Chroma misses it
+        return {"$or": [node, {key: {"$in": cut}}]}
+    return {"$and": [node, {key: {"$nin": cut}}]}  # Chroma returns it
+
 
 class ChromaStore(VectorStore):
     """
@@ -63,6 +86,7 @@ class ChromaStore(VectorStore):
         alpha: Optional[float] = None,
     ) -> List[Tuple[Document, float]]:
         where = normalize(filters)  # Chroma needs several keys under $and
+        where = _where(where) if where else None
         try:
             results = self.db.similarity_search_by_vector(
                 embedding=query_embedding,
