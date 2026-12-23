@@ -187,7 +187,7 @@ warning if it is reachable from the network without one.
 ### Endpoints
 
 - `GET /health`
-  - Returns: `{ "status": "ok", "version": "1.2.0" }`
+  - Returns: `{ "status": "ok", "version": "1.2.1" }`
 - `POST /ingest`  
   - Form fields:  
     - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name, and a file with the same name replaces the earlier one). To accept `.png` / `.jpg` / `.jpeg`, add them to `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` and install the `ocr` extra ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md))  
