@@ -147,15 +147,22 @@ def infer_data_type(value: Any) -> Optional[DataType]:
     """The Weaviate type for a metadata value, or None when it can't be stored."""
     if isinstance(value, bool):  # before int: True is an int in Python
         return DataType.BOOL
-    if isinstance(value, int):
-        return DataType.INT
-    if isinstance(value, float):
+    if isinstance(value, (int, float)):
+        # Never INT: a field keeps the type of its first value, and an INT field refuses
+        # the decimals that may follow. read_value turns whole numbers back.
         return DataType.NUMBER
     if isinstance(value, str):
         return DataType.TEXT
     if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
         return DataType.TEXT_ARRAY
     return None
+
+
+def read_value(value: Any) -> Any:
+    """A stored value as it went in: 2020, which a decimal field returns as 2020.0."""
+    if isinstance(value, float) and value.is_integer() and abs(value) < 2**63:
+        return int(value)
+    return value
 
 
 def property_name(key: str) -> str:
@@ -242,7 +249,9 @@ def prune_filter(normalized: Dict[str, Any], properties: Mapping[str, DataType])
     usable = [v for v in values if data_type is not None and _comparable(v, data_type)]
     if not usable:
         return op in ("$ne", "$nin")
-    return {key: {op: usable if op in MEMBERSHIP else operand}}
+    if data_type is DataType.NUMBER:  # the client picks a list's type from its first value
+        usable = [float(v) for v in usable]
+    return {key: {op: usable if op in MEMBERSHIP else usable[0]}}
 
 
 def filter_fields(normalized: Optional[Dict[str, Any]]) -> Set[str]:
@@ -276,8 +285,9 @@ def object_uuid(doc_id: Optional[str]) -> str:
 
 
 def _fits(value: Any, data_type: DataType) -> bool:
-    found = infer_data_type(value)
-    return found == data_type or (found == DataType.INT and data_type == DataType.NUMBER)
+    if data_type == DataType.INT:  # chunk_index, and number fields made by RAGFuse 1.2 or earlier
+        return isinstance(value, int) and not isinstance(value, bool)
+    return infer_data_type(value) == data_type
 
 
 # ---------------------------------------------------------------- store
@@ -471,7 +481,7 @@ class WeaviateStore(VectorStore):
 
         out: List[Tuple[Document, float]] = []
         for obj in res.objects:
-            meta = {key: value for key, value in (obj.properties or {}).items() if value is not None}
+            meta = {key: read_value(value) for key, value in (obj.properties or {}).items() if value is not None}
             text = meta.pop("text", "")
             if query_text:
                 score = float(obj.metadata.score or 0.0)

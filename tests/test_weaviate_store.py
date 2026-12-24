@@ -133,7 +133,7 @@ def test_connect_failure_names_url_and_grpc_port():
     [
         ("a", DataType.TEXT),
         (True, DataType.BOOL),  # bool before int: True is an int in Python
-        (3, DataType.INT),
+        (3, DataType.NUMBER),  # not INT: the next chunk's value may be 3.5
         (2.5, DataType.NUMBER),
         (["a", "b"], DataType.TEXT_ARRAY),
         (None, None),
@@ -178,6 +178,34 @@ def test_storable_metadata_keeps_simple_fields_and_skips_the_rest():
         "tags": ["x", "y"],
         "score": 0.5,
     }
+
+
+@pytest.mark.parametrize(
+    "value, data_type, fits",
+    [
+        (3, DataType.NUMBER, True),
+        (3.5, DataType.NUMBER, True),
+        (3, DataType.INT, True),  # chunk_index, and fields made by RAGFuse 1.2 or earlier
+        (3.5, DataType.INT, False),
+        (True, DataType.INT, False),
+        (True, DataType.NUMBER, False),
+        ("3", DataType.NUMBER, False),
+        ("a", DataType.TEXT, True),
+    ],
+)
+def test_which_values_an_existing_field_takes(value, data_type, fits):
+    assert ws._fits(value, data_type) is fits
+
+
+@pytest.mark.parametrize(
+    "stored, read",
+    [(2020.0, 2020), (-3.0, -3), (0.0, 0), (2020.5, 2020.5), (1e300, 1e300), (float("inf"), float("inf")),
+     (2020, 2020), (True, True), ("2020.0", "2020.0")],
+)
+def test_whole_numbers_come_back_as_whole_numbers(stored, read):
+    value = ws.read_value(stored)
+
+    assert value == read and type(value) is type(read)
 
 
 # ---- filters -------------------------------------------------------------------
@@ -268,7 +296,7 @@ def test_the_1_0_class_name_keyword_still_names_the_collection(monkeypatch):
 
 # ---- conditions Weaviate would reject ---------------------------------------------
 
-PROPS = {"source": DataType.TEXT, "n": DataType.INT, "ok": DataType.BOOL, "when": DataType.DATE}
+PROPS = {"source": DataType.TEXT, "n": DataType.INT, "x": DataType.NUMBER, "ok": DataType.BOOL, "when": DataType.DATE}
 
 
 @pytest.mark.parametrize(
@@ -288,9 +316,20 @@ PROPS = {"source": DataType.TEXT, "n": DataType.INT, "ok": DataType.BOOL, "when"
         ({"n": {"$gt": -2.5}}, {"n": {"$gte": -2}}),
         ({"n": {"$lt": 2.5}}, {"n": {"$lte": 2}}),
         ({"n": {"$lt": 2.0}}, {"n": {"$lt": 2.0}}),
+        # A decimal field takes decimals only, or the client sends the list as whole numbers.
+        ({"x": {"$in": [2020, 2020.5, "a"]}}, {"x": {"$in": [2020.0, 2020.5]}}),
+        ({"x": {"$gt": 1.5}}, {"x": {"$gt": 1.5}}),
         ({"when": {"$eq": "2026-01-01T00:00:00Z"}}, {"when": {"$eq": "2026-01-01T00:00:00Z"}}),
     ],
     ids=str,
 )
 def test_prune_filter(where, expected):
     assert ws.prune_filter(where, PROPS) == expected
+
+
+@pytest.mark.parametrize("op, value", [("$eq", 2), ("$lt", 2), ("$in", [2, 3]), ("$nin", [2, 3.5])])
+def test_numbers_for_a_decimal_field_are_sent_as_decimals(op, value):
+    sent = ws.prune_filter({"x": {op: value}}, PROPS)["x"][op]
+
+    assert sent == value
+    assert {type(v) for v in (sent if isinstance(sent, list) else [sent])} == {float}

@@ -235,6 +235,22 @@ def test_wrong_type_for_existing_field_is_skipped_not_silent(store, caplog):
     assert docs["one"]["year"] == 2026
 
 
+def test_a_whole_number_field_made_by_an_older_version_keeps_working(store, caplog):
+    from weaviate.classes.config import DataType, Property
+
+    store.collection.config.add_property(Property(name="year", data_type=DataType.INT))  # as 1.2 made it
+    store._load_properties()
+
+    with caplog.at_level(logging.WARNING, logger="ragfuse.weaviate"):
+        _add(store, [Document("one", {"source": "s", "year": 2020}), Document("two", {"source": "s", "year": 2020.5})])
+
+    assert "year" in caplog.text
+    docs = {d.content: d.metadata for d, _ in store.similarity_search(_vec("one"), k=5)}
+    assert docs == {"one": {"source": "s", "year": 2020}, "two": {"source": "s"}}
+    hits = store.similarity_search(_vec("one"), k=5, filters={"year": {"$gt": 2019.5}})
+    assert [d.content for d, _ in hits] == ["one"]
+
+
 def test_search_on_new_collection_is_empty(store):
     assert store.similarity_search(_vec("anything"), k=3) == []
     assert store.similarity_search(_vec("anything"), k=3, query_text="anything") == []
