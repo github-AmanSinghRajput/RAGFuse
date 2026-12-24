@@ -10,6 +10,8 @@ import requests
 from ragfuse.interfaces import LLMProvider
 from ragfuse.models import Document, LLMError, LLMResponse
 
+from .prompting import DEFAULT_SYSTEM_PROMPT, context_message
+
 
 class OllamaLLM(LLMProvider):
     """
@@ -112,23 +114,6 @@ class OllamaLLM(LLMProvider):
             },
         )
 
-    @staticmethod
-    def _merged_prompt(prompt: str, context_docs: Optional[List]) -> str:
-        # Concatenate retrieved docs into a context block
-        context_block = ""
-        if context_docs:
-            try:
-                # Each item is likely a ragfuse.models.Document with .content
-                parts = []
-                for i, d in enumerate(context_docs, 1):
-                    text = getattr(d, "content", str(d))
-                    parts.append(f"[Doc {i}]\n{text}")
-                context_block = "\n\nContext:\n" + "\n\n".join(parts)
-            except Exception:
-                pass
-
-        return prompt + (context_block if context_block else "")
-
     def generate_response(
         self,
         prompt: str,
@@ -140,8 +125,8 @@ class OllamaLLM(LLMProvider):
         **kwargs: Any,
     ) -> LLMResponse:
         return self.generate(
-            prompt=self._merged_prompt(prompt, context_docs),
-            system_prompt=system_prompt,
+            prompt=context_message(prompt, context_docs or []),
+            system_prompt=system_prompt or DEFAULT_SYSTEM_PROMPT,
             stop=stop,
             max_tokens=max_tokens,
             temperature=temperature,
@@ -158,8 +143,9 @@ class OllamaLLM(LLMProvider):
         max_tokens: Optional[int] = None,
         extra_params: Optional[Dict[str, Any]] = None,  # not used, as in generate_response
     ) -> Iterator[Union[str, LLMResponse]]:
-        prompt = self._merged_prompt(query, context_documents)
-        payload = self._payload(prompt, system_prompt, None, max_tokens, temperature, stream=True)
+        prompt = context_message(query, context_documents)
+        system = system_prompt or DEFAULT_SYSTEM_PROMPT
+        payload = self._payload(prompt, system, None, max_tokens, temperature, stream=True)
         pieces: List[str] = []
         last: Dict[str, Any] = {}
         try:

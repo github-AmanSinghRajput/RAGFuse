@@ -42,3 +42,21 @@ def test_ollama_generate_monkeypatch(monkeypatch):
     assert resp.tokens_used == 15
     assert resp.model_name == "qwen2.5:7b-instruct"
     assert resp.finish_reason == "stop"
+
+
+def test_ollama_gets_the_same_grounded_prompt_as_the_other_providers(monkeypatch):
+    import requests
+    from ragfuse.llms.prompting import DEFAULT_SYSTEM_PROMPT, context_message
+    from ragfuse.models import Document
+
+    sent = []
+    monkeypatch.setattr(requests, "post", lambda url, data=None, **kw: sent.append(json.loads(data)) or _FakeResp(None))
+    llm = OllamaLLM(base_url="http://127.0.0.1:11434", model="m")
+    docs = [Document("Chunk A about RAG", {"source": "a.txt"})]
+
+    llm.generate_response("What is RAG?", docs)
+    llm.generate_response("What is RAG?", docs, system_prompt="Answer in French.")
+
+    user = {"role": "user", "content": context_message("What is RAG?", docs)}
+    assert sent[0]["messages"] == [{"role": "system", "content": DEFAULT_SYSTEM_PROMPT}, user]
+    assert sent[1]["messages"] == [{"role": "system", "content": "Answer in French."}, user]
