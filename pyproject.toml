@@ -110,6 +110,7 @@ Documentation = "https://github.com/github-AmanSinghRajput/RAGFuse#readme"
 Repository = "https://github.com/github-AmanSinghRajput/RAGFuse"
 Issues = "https://github.com/github-AmanSinghRajput/RAGFuse/issues"
 Changelog = "https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md"
+Author = "https://asrajput.com"
 
 [tool.poetry]
 # The distribution is `ragfuse-ai`; the import name stays `ragfuse`.

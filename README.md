@@ -15,6 +15,7 @@ pip install ragfuse-ai
 ```
 
 **Website:** [github-amansinghrajput.github.io/RAGFuse](https://github-amansinghrajput.github.io/RAGFuse/)  
+**Made by:** [Aman Singh Rajput](https://asrajput.com)  
 **New in 1.2:** PostgreSQL with pgvector, and an edited file now replaces its old version when you ingest it again. See the [changelog](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md).
 
 ---
