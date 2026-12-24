@@ -89,6 +89,18 @@ class VectorStore(ABC):
 
 
 # =========================
+# Reranking
+# =========================
+
+class Reranker(ABC):
+    """Interface to judge how well each retrieved passage answers the question."""
+    @abstractmethod
+    def score(self, query: str, documents: List[Document]) -> List[float]:
+        """Return one score per document, in the same order. Higher means a better match."""
+        raise NotImplementedError
+
+
+# =========================
 # Document Processing
 # =========================
 

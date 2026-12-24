@@ -100,6 +100,13 @@ class LLMConfig(BaseModel):
     retry: RetryConfig = Field(default_factory=RetryConfig)
 
 
+class RerankConfig(BaseModel):
+    """A second look at the passages a search found, with a model that runs locally."""
+    enabled: bool = False
+    # English. For other languages: BAAI/bge-reranker-v2-m3 (2.3 GB).
+    model: str = "cross-encoder/ms-marco-MiniLM-L6-v2"
+
+
 class ProcessingConfig(BaseModel):
     chunk_size: int = 1000
     chunk_overlap: int = 200
@@ -131,6 +138,7 @@ class RAGConfig(BaseModel):
     """Top-level config object that the pipeline will consume."""
     embeddings: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
     vector_store: VectorStoreConfig = Field(default_factory=VectorStoreConfig)
+    rerank: RerankConfig = Field(default_factory=RerankConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     processing: ProcessingConfig = Field(default_factory=ProcessingConfig)
     api: APIConfig = Field(default_factory=APIConfig)
@@ -219,6 +227,8 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
       RAGFUSE_EMBEDDINGS_MODEL
       RAGFUSE_VECTOR_STORE_PROVIDER
       RAGFUSE_VECTOR_STORE_COLLECTION
+      RAGFUSE_RERANK_ENABLED
+      RAGFUSE_RERANK_MODEL
       RAGFUSE_LLM_PROVIDER
       RAGFUSE_LLM_MODEL
       RAGFUSE_LLM_TEMPERATURE
@@ -288,6 +298,15 @@ def env_to_config(prefix: str = "RAGFUSE_") -> Dict[str, Any]:
         vs["hybrid_alpha"] = v
     if vs:
         cfg["vector_store"] = vs
+
+    # rerank
+    rerank: Dict[str, Any] = {}
+    if v := get("RERANK_ENABLED"):
+        rerank["enabled"] = v.lower() in {"1", "true", "yes"}
+    if v := get("RERANK_MODEL"):
+        rerank["model"] = v
+    if rerank:
+        cfg["rerank"] = rerank
 
     # llm
     llm: Dict[str, Any] = {}

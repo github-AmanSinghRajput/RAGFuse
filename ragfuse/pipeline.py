@@ -14,6 +14,7 @@ from .models import Document, RAGResponse, ConfigurationError
 from .providers.registry import (
     create_embedding_provider,
     create_vector_store,
+    create_reranker,
     create_llm_provider,
 )
 from .utils.ocr import IMAGE_SUFFIXES, default_ocr
@@ -23,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 # Namespace for chunk IDs: the same source and text always give the same ID.
 CHUNK_ID_NAMESPACE = uuid.UUID("5d0f6c1e-2a4b-4f8e-9c3d-7b1a0e6f2d48")
+# How many passages the reranker judges for each one it keeps.
+RERANK_POOL = 4
 
 
 def path_spellings(path: Union[str, Path]) -> List[str]:
@@ -83,6 +86,7 @@ class RAGPipeline:
         # Providers
         self.embedding_provider = create_embedding_provider(self.config)
         self.vector_store = create_vector_store(self.config, self.embedding_provider)
+        self.reranker = create_reranker(self.config)  # its model loads on first use
         try:
             self.llm = create_llm_provider(self.config)
         except BaseException:
@@ -201,6 +205,7 @@ class RAGPipeline:
         hybrid: bool = False,
         alpha: Optional[float] = None,
         filters: Optional[Dict[str, Any]] = None,
+        rerank: Optional[bool] = None,
     ) -> List[Document]:
         """
         Retrieve the chunks closest to `query`.
@@ -209,14 +214,24 @@ class RAGPipeline:
         `alpha` is given: 0 = keywords only, 1 = meaning only, default from
         `vector_store.hybrid_alpha`, or 0.5. Stores without hybrid search
         (Chroma, Pinecone, Qdrant) run a normal vector search instead.
+
+        With `rerank`, the search brings back more passages than asked for and
+        the reranking model keeps the best `k`, best first. None follows the
+        `rerank.enabled` setting.
         """
         if alpha is not None and not 0.0 <= float(alpha) <= 1.0:
             raise ValueError(f"alpha must be between 0 and 1, got {alpha}.")
         where = normalize(filters)
-        k = k or self.config.processing.max_documents_per_query
+        k = int(k or self.config.processing.max_documents_per_query)
+        if rerank is None:
+            rerank = self.config.rerank.enabled
         q_emb = self.embedding_provider.embed_query(query)
 
-        search: Dict[str, Any] = {"query_embedding": q_emb, "k": int(k), "filters": where}
+        search: Dict[str, Any] = {
+            "query_embedding": q_emb,
+            "k": k * RERANK_POOL if rerank else k,
+            "filters": where,
+        }
         if (hybrid or alpha is not None) and getattr(self.vector_store, "supports_hybrid", False):
             search["query_text"] = query
             if alpha is None:
@@ -225,7 +240,12 @@ class RAGPipeline:
                 alpha = self.config.vector_store.weaviate_hybrid_alpha
             search["alpha"] = float(alpha)
         results = self.vector_store.similarity_search(**search)
-        return [doc for (doc, _) in results]
+        docs = [doc for (doc, _) in results]
+        if rerank and docs:
+            scores = self.reranker.score(query, docs)
+            best = sorted(zip(scores, docs), key=lambda pair: pair[0], reverse=True)
+            docs = [doc for (_, doc) in best[:k]]
+        return docs
 
     def ask(
         self,
@@ -240,11 +260,12 @@ class RAGPipeline:
         hybrid: bool = False,
         alpha: Optional[float] = None,
         filters: Optional[Dict[str, Any]] = None,
+        rerank: Optional[bool] = None,
     ) -> RAGResponse:
         t0 = time.time()
         k = k or self.config.processing.max_documents_per_query
         retrieved = self.get_similar_documents(
-            question, k=k, hybrid=hybrid, alpha=alpha, filters=filters
+            question, k=k, hybrid=hybrid, alpha=alpha, filters=filters, rerank=rerank
         )
         llm_resp = self.llm.generate_response(
             question,

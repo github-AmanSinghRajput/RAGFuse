@@ -38,6 +38,11 @@ class VectorStoreError(RAGFuseError):
     pass
 
 
+class RerankerError(RAGFuseError):
+    """Raised when the retrieved passages can't be reranked."""
+    pass
+
+
 class LLMError(RAGFuseError):
     """Raised when LLM operations fail."""
     pass

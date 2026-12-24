@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import Any, Dict, Type
 import os
-from ..interfaces import EmbeddingProvider, VectorStore, LLMProvider
+from ..interfaces import EmbeddingProvider, VectorStore, Reranker, LLMProvider
 from ..models import ConfigurationError
 from ..config import RAGConfig
 from ..llms.ollama_llm import OllamaLLM
@@ -12,6 +12,9 @@ from ..embeddings.huggingface import HuggingFaceEmbeddingProvider
 
 # Vector stores (Pinecone and Weaviate are optional extras, imported on use)
 from ..retrievers.chroma import ChromaStore
+
+# Rerankers
+from ..rerankers.huggingface import HuggingFaceReranker
 
 # LLMs
 from ..llms.openai_llm import OpenAILLM
@@ -129,6 +132,10 @@ def create_vector_store(cfg: RAGConfig, embedding_provider: EmbeddingProvider) -
 
     raise ConfigurationError(f"Unsupported vector store provider: {provider}")
 
+
+
+def create_reranker(cfg: RAGConfig) -> Reranker:
+    return HuggingFaceReranker(model_name=cfg.rerank.model)
 
 
 def create_llm_provider(cfg: RAGConfig) -> LLMProvider:
