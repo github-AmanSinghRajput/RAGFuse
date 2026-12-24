@@ -5,12 +5,14 @@ import os
 import time
 import uuid
 from collections import Counter
+from functools import partial
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Set, Union
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Union
 from tqdm import tqdm
 from .config import RAGConfig
 from .filters import normalize
-from .models import Document, RAGResponse, ConfigurationError
+from .interfaces import LLMProvider
+from .models import Document, LLMResponse, RAGResponse, ConfigurationError
 from .providers.registry import (
     create_embedding_provider,
     create_vector_store,
@@ -276,6 +278,58 @@ class RAGPipeline:
             streaming=streaming,
             extra_params=extra_llm_params,
         )
+        return self._to_response(llm_resp, retrieved, t0)
+
+    def ask_stream(
+        self,
+        question: str,
+        *,
+        system_prompt: Optional[str] = None,
+        k: Optional[int] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        extra_llm_params: Optional[Dict[str, Any]] = None,
+        hybrid: bool = False,
+        alpha: Optional[float] = None,
+        filters: Optional[Dict[str, Any]] = None,
+        rerank: Optional[bool] = None,
+    ) -> Iterator[Union[str, RAGResponse]]:
+        """
+        Like `ask`, with the answer as it is written: first its text in pieces
+        (`str`), and last the `RAGResponse` that `ask` would have returned.
+
+        The search runs right away, so a wrong filter or a database that is down
+        raises here. An LLM error is raised while reading, maybe after some pieces.
+        """
+        t0 = time.time()
+        k = k or self.config.processing.max_documents_per_query
+        retrieved = self.get_similar_documents(
+            question, k=k, hybrid=hybrid, alpha=alpha, filters=filters, rerank=rerank
+        )
+        # An LLM object that isn't an LLMProvider answers in one piece.
+        stream = getattr(self.llm, "stream_response", None) or partial(LLMProvider.stream_response, self.llm)
+        items = stream(
+            question,
+            retrieved,
+            system_prompt=system_prompt,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            extra_params=extra_llm_params,
+        )
+        return self._read_stream(items, retrieved, t0)
+
+    def _read_stream(
+        self, items: Iterator[Union[str, LLMResponse]], retrieved: List[Document], t0: float
+    ) -> Iterator[Union[str, RAGResponse]]:
+        try:
+            for item in items:
+                yield self._to_response(item, retrieved, t0) if isinstance(item, LLMResponse) else item
+        finally:  # a reader that stops early must not leave the LLM writing (and billing)
+            close = getattr(items, "close", None)
+            if callable(close):
+                close()
+
+    def _to_response(self, llm_resp: LLMResponse, retrieved: List[Document], t0: float) -> RAGResponse:
         return RAGResponse(
             answer=llm_resp.text,
             sources=retrieved,

@@ -10,7 +10,8 @@ Install with ``pip install "ragfuse-ai[gemini]"`` and set
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from contextlib import closing
+from typing import Any, Dict, Iterator, List, Optional, Union
 
 from google import genai
 from google.genai import types
@@ -33,6 +34,25 @@ def _name(value: Any) -> Optional[str]:
     if value is None:
         return None
     return getattr(value, "name", None) or str(value)
+
+
+def _answer_text(candidate: Any) -> str:
+    """The candidate's words, without its thinking."""
+    parts = getattr(candidate.content, "parts", None) or []
+    return "".join(p.text for p in parts if getattr(p, "text", None) and not getattr(p, "thought", None))
+
+
+def _blocked_question(resp: Any) -> LLMError:
+    feedback = getattr(resp, "prompt_feedback", None)
+    reason = _name(getattr(feedback, "block_reason", None)) or "no answer returned"
+    return LLMError(f"Gemini blocked the question ({reason}).")
+
+
+def _request_error(e: Exception) -> LLMError:
+    return LLMError(
+        f"Gemini request failed: {e}. Check GEMINI_API_KEY (or RAGFUSE_LLM_API_KEY_GEMINI) "
+        "and RAGFUSE_LLM_MODEL."
+    )
 
 
 class GeminiLLM(LLMProvider):
@@ -65,6 +85,15 @@ class GeminiLLM(LLMProvider):
                 f"Gemini is not set up: {e} Set GEMINI_API_KEY (or RAGFUSE_LLM_API_KEY_GEMINI)."
             ) from e
 
+    def _config(
+        self, system_prompt: Optional[str], max_tokens: Optional[int], extra_params: Optional[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        return {
+            "system_instruction": system_prompt or DEFAULT_SYSTEM_PROMPT,
+            "max_output_tokens": int(max_tokens) if max_tokens is not None else self.max_tokens,
+            **(extra_params or {}),
+        }
+
     def generate_response(
         self,
         query: str,
@@ -73,46 +102,73 @@ class GeminiLLM(LLMProvider):
         system_prompt: Optional[str] = None,
         temperature: Optional[float] = None,  # not sent; see the class docstring
         max_tokens: Optional[int] = None,
-        streaming: bool = False,  # the full answer is returned either way
+        streaming: bool = False,  # the full answer is returned either way; see stream_response
         extra_params: Optional[Dict[str, Any]] = None,
     ) -> LLMResponse:
-        config: Dict[str, Any] = {
-            "system_instruction": system_prompt or DEFAULT_SYSTEM_PROMPT,
-            "max_output_tokens": int(max_tokens) if max_tokens is not None else self.max_tokens,
-        }
-        config.update(extra_params or {})
+        config = self._config(system_prompt, max_tokens, extra_params)
         try:
             resp = self.client.models.generate_content(
                 model=self.model, contents=context_message(query, context_documents), config=config
             )
         except Exception as e:
-            raise LLMError(
-                f"Gemini request failed: {e}. Check GEMINI_API_KEY (or RAGFUSE_LLM_API_KEY_GEMINI) "
-                "and RAGFUSE_LLM_MODEL."
-            ) from e
+            raise _request_error(e) from e
 
-        feedback = getattr(resp, "prompt_feedback", None)
         if not resp.candidates:
-            reason = _name(getattr(feedback, "block_reason", None)) or "no answer returned"
-            raise LLMError(f"Gemini blocked the question ({reason}).")
-
+            raise _blocked_question(resp)
         candidate = resp.candidates[0]
         finish = _name(candidate.finish_reason) or "STOP"
+        return self._to_response(_answer_text(candidate), finish, resp, config["max_output_tokens"])
+
+    def stream_response(
+        self,
+        query: str,
+        context_documents: List[Document],
+        *,
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,  # not sent; see the class docstring
+        max_tokens: Optional[int] = None,
+        extra_params: Optional[Dict[str, Any]] = None,
+    ) -> Iterator[Union[str, LLMResponse]]:
+        config = self._config(system_prompt, max_tokens, extra_params)
+        pieces: List[str] = []
+        finish = last = None
+        try:
+            stream = self.client.models.generate_content_stream(
+                model=self.model, contents=context_message(query, context_documents), config=config
+            )
+            with closing(stream):
+                for last in stream:  # the last chunk carries the token counts
+                    if not last.candidates:
+                        continue
+                    candidate = last.candidates[0]
+                    finish = _name(candidate.finish_reason) or finish
+                    piece = _answer_text(candidate)
+                    if piece:
+                        pieces.append(piece)
+                        yield piece
+        except Exception as e:
+            raise _request_error(e) from e
+
+        if finish is None:
+            if not pieces:
+                raise _blocked_question(last)
+            raise LLMError("The connection to Gemini closed before the answer was complete.")
+        yield self._to_response("".join(pieces), finish, last, config["max_output_tokens"])
+
+    def _to_response(self, text: str, finish: str, resp: Any, max_tokens: int) -> LLMResponse:
+        """The complete answer, or an LLMError if Gemini gave none. `resp` has the token counts."""
         if finish in _BLOCKED:
             raise LLMError(f"Gemini stopped the answer ({finish}).")
-
-        parts = getattr(candidate.content, "parts", None) or []
-        text = "".join(p.text for p in parts if getattr(p, "text", None) and not getattr(p, "thought", None))
         if finish == "MAX_TOKENS" and not text:
             raise LLMError(
-                f"Gemini used all {config['max_output_tokens']} output tokens before answering. "
+                f"Gemini used all {max_tokens} output tokens before answering. "
                 "Raise RAGFUSE_LLM_MAX_TOKENS (16000 works well)."
             )
         if finish == "MAX_TOKENS":
             logger.warning(
                 "Gemini's answer was cut off at %s output tokens. Raise RAGFUSE_LLM_MAX_TOKENS "
                 "(16000 works well) for complete answers.",
-                config["max_output_tokens"],
+                max_tokens,
             )
 
         usage = resp.usage_metadata

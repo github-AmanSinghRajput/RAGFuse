@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import time
-from typing import Any, Dict, List, Optional
+import threading
+from typing import Any, Dict, Iterator, List, Optional, Union
 
 from ..interfaces import LLMProvider
 from ..models import Document, LLMResponse, LLMError
@@ -57,7 +57,7 @@ def _resolve_dtype(user_dtype: Optional[str]):
 class HFLocalLLM(LLMProvider):
     """
     Local Hugging Face LLM using `transformers` pipeline.
-    Non-streaming, prompt = question + compact context block.
+    The prompt is the question plus a compact context block.
     """
 
     def __init__(
@@ -99,22 +99,8 @@ class HFLocalLLM(LLMProvider):
     def name(self) -> str:
         return f"hf_local::{self.model_name}"
 
-    # ---- required by RAGPipeline ----
-    def generate_response(
-        self,
-        query: str,
-        context_documents: List[Document],
-        *,
-        system_prompt: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        streaming: bool = False,
-        extra_params: Optional[Dict[str, Any]] = None,
-    ) -> LLMResponse:
-        if streaming:
-            # not implemented yet (future task); keep API parity
-            pass
-
+    @staticmethod
+    def _prompt(query: str, context_documents: List[Document], system_prompt: Optional[str]) -> str:
         ctx_parts: List[str] = []
         for i, d in enumerate(context_documents, 1):
             src = d.metadata.get("source") if d.metadata else None
@@ -130,27 +116,83 @@ class HFLocalLLM(LLMProvider):
             "Cite sources briefly like [Doc 1], [Doc 2]."
         )
 
-        prompt = f"{sys}\n\nContext:\n{context_block}\n\nQuestion: {query}\nAnswer:"
+        return f"{sys}\n\nContext:\n{context_block}\n\nQuestion: {query}\nAnswer:"
 
+    def _generate(
+        self, prompt: str, temperature: Optional[float], max_tokens: Optional[int], **options: Any
+    ) -> List[Dict[str, Any]]:
         temp = self.temperature if temperature is None else float(temperature)
-        mxt = self.max_tokens if max_tokens is None else int(max_tokens)
-
-        # Generate (non-streaming)
-        t0 = time.time()
-        pad_id = self.tokenizer.pad_token_id or self.tokenizer.eos_token_id
-        out = self._pipe(
+        return self._pipe(
             prompt,
-            max_new_tokens=mxt,
+            max_new_tokens=self.max_tokens if max_tokens is None else int(max_tokens),
             temperature=temp,
             do_sample=temp > 0,
             top_p=0.95,
             top_k=50,
             repetition_penalty=1.0,
-            pad_token_id=pad_id,
+            pad_token_id=self.tokenizer.pad_token_id or self.tokenizer.eos_token_id,
             return_full_text=False,
+            **options,
         )
-        gen = out[0]["generated_text"]
 
+    # ---- required by RAGPipeline ----
+    def generate_response(
+        self,
+        query: str,
+        context_documents: List[Document],
+        *,
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        streaming: bool = False,  # the full answer is returned either way; see stream_response
+        extra_params: Optional[Dict[str, Any]] = None,
+    ) -> LLMResponse:
+        prompt = self._prompt(query, context_documents, system_prompt)
+        out = self._generate(prompt, temperature, max_tokens)
+        return self._to_response(prompt, out[0]["generated_text"])
+
+    def stream_response(
+        self,
+        query: str,
+        context_documents: List[Document],
+        *,
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        extra_params: Optional[Dict[str, Any]] = None,  # not used, as in generate_response
+    ) -> Iterator[Union[str, LLMResponse]]:
+        from transformers import StoppingCriteriaList, TextIteratorStreamer
+
+        prompt = self._prompt(query, context_documents, system_prompt)
+        streamer = TextIteratorStreamer(self.tokenizer, skip_prompt=True, skip_special_tokens=True)
+        reader_left = threading.Event()
+        failure: List[Exception] = []
+
+        def write() -> None:
+            # The model writes in this thread and the caller reads from the streamer.
+            stop = StoppingCriteriaList([lambda input_ids, scores, **_: reader_left.is_set()])
+            try:
+                self._generate(prompt, temperature, max_tokens, streamer=streamer, stopping_criteria=stop)
+            except Exception as e:
+                failure.append(e)
+                streamer.end()  # or the reader waits forever
+
+        writer = threading.Thread(target=write, daemon=True)
+        writer.start()
+        pieces: List[str] = []
+        try:
+            for piece in streamer:
+                if piece:
+                    pieces.append(piece)
+                    yield piece
+        finally:
+            reader_left.set()
+            writer.join()
+        if failure:
+            raise LLMError(f"Local generation failed: {failure[0]}") from failure[0]
+        yield self._to_response(prompt, "".join(pieces))
+
+    def _to_response(self, prompt: str, gen: str) -> LLMResponse:
         # Approx token count
         try:
             used = len(self.tokenizer.encode(prompt, add_special_tokens=False)) + \

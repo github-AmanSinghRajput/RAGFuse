@@ -80,7 +80,7 @@ class LLMConfig(BaseModel):
     model: str = "gpt-4o"
     temperature: float = 0.1
     max_tokens: int = 1000
-    # Streaming is an option some providers support
+    # Accepted so older settings keep loading; it changes nothing. See RAGPipeline.ask_stream.
     streaming: bool = False
 
     # API keys / endpoints

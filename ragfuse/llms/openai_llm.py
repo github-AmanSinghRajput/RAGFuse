@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Union
 
 from openai import OpenAI
 
@@ -9,10 +10,14 @@ from ..interfaces import LLMProvider
 from ..models import Document, LLMResponse, LLMError
 from .prompting import DEFAULT_SYSTEM_PROMPT, context_message
 
+logger = logging.getLogger(__name__)
+
+OPENAI_HOST = "api.openai.com"
+
 
 class OpenAILLM(LLMProvider):
     """
-    OpenAI LLM provider (non-streaming by default; streaming flag accepted but ignored for now).
+    OpenAI LLM provider.
     Respects a custom base_url to support self-hosted/vLLM-compatible endpoints.
     """
 
@@ -47,6 +52,23 @@ class OpenAILLM(LLMProvider):
             {"role": "user", "content": context_message(query, context_documents)},
         ]
 
+    def _params(
+        self,
+        query: str,
+        context_documents: List[Document],
+        system_prompt: Optional[str],
+        temperature: Optional[float],
+        max_tokens: Optional[int],
+        extra_params: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        return {
+            "model": self.model,
+            "messages": self._build_messages(query, context_documents, system_prompt),
+            "temperature": self.temperature if temperature is None else float(temperature),
+            "max_tokens": self.max_tokens if max_tokens is None else int(max_tokens),
+            **(extra_params or {}),
+        }
+
     def generate_response(
         self,
         query: str,
@@ -59,19 +81,10 @@ class OpenAILLM(LLMProvider):
         extra_params: Optional[Dict[str, Any]] = None,
     ) -> LLMResponse:
         try:
-            messages = self._build_messages(query, context_documents, system_prompt)
-            params: Dict[str, Any] = {
-                "model": self.model,
-                "messages": messages,
-                "temperature": (
-                    self.temperature if temperature is None else float(temperature)
-                ),
-                "max_tokens": (
-                    self.max_tokens if max_tokens is None else int(max_tokens)
-                ),
-            }
-            if extra_params:
-                params.update(extra_params)
+            params = self._params(
+                query, context_documents, system_prompt, temperature, max_tokens, extra_params
+            )
+            messages = params["messages"]
 
             content = ""
             tokens_used = 0
@@ -127,3 +140,49 @@ class OpenAILLM(LLMProvider):
 
         except Exception as e:
             raise LLMError(f"OpenAI generation failed: {e}") from e
+
+    def stream_response(
+        self,
+        query: str,
+        context_documents: List[Document],
+        *,
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        extra_params: Optional[Dict[str, Any]] = None,
+    ) -> Iterator[Union[str, LLMResponse]]:
+        pieces: List[str] = []
+        tokens_used = 0
+        finish_reason = None
+        try:
+            params = self._params(
+                query, context_documents, system_prompt, temperature, max_tokens, extra_params
+            )
+            params["stream"] = True
+            # A stream reports its token count only when asked. Ask OpenAI alone: some
+            # compatible servers refuse a request with this option.
+            if self.client.base_url.host == OPENAI_HOST:
+                params.setdefault("stream_options", {"include_usage": True})
+            with self.client.chat.completions.create(**params) as stream:
+                for chunk in stream:
+                    if chunk.usage:
+                        tokens_used = int(chunk.usage.total_tokens or 0)
+                    if not chunk.choices:  # the last chunk can carry the token count alone
+                        continue
+                    finish_reason = chunk.choices[0].finish_reason or finish_reason
+                    piece = chunk.choices[0].delta.content
+                    if piece:
+                        pieces.append(piece)
+                        yield piece
+        except Exception as e:
+            raise LLMError(f"OpenAI generation failed: {e}") from e
+
+        if finish_reason is None:  # not an error: a compatible server may simply not send one
+            logger.warning("%s ended the answer without saying why; it may be incomplete.", self.model)
+        yield LLMResponse(
+            text="".join(pieces),
+            tokens_used=tokens_used,
+            model_name=self.model,
+            finish_reason=finish_reason or "unknown",
+            metadata={"provider": "openai"},
+        )

@@ -98,3 +98,96 @@ def test_hf_local_runs_on_cpu(monkeypatch):
 
     assert calls["model_kwargs"]["device_map"] is None
     assert calls["pipeline_device"] == "cpu"
+
+
+# ---- streaming ------------------------------------------------------------------
+
+class _WordTokenizer:
+    """Token n is the nth word. Enough for transformers' own streamer to work with."""
+    words = ["", "The", " capital", " is", " Paris."]
+    pad_token_id = eos_token_id = 0
+
+    def decode(self, ids, **kwargs):
+        assert kwargs == {"skip_special_tokens": True}
+        return "".join(self.words[int(i)] for i in ids)
+
+    def encode(self, text, add_special_tokens=False):
+        return text.split()
+
+
+def _streaming_llm(generate):
+    llm = object.__new__(HFLocalLLM)
+    llm.model_name, llm.temperature, llm.max_tokens = "tiny", 0.0, 64
+    llm.tokenizer, llm._pipe = _WordTokenizer(), generate
+    return llm
+
+
+def _write(streamer, *tokens):
+    import torch
+
+    for token in tokens:
+        streamer.put(torch.tensor([token]))
+
+
+def test_hf_local_streams_words_while_the_model_is_still_writing():
+    import threading
+
+    first_read = threading.Event()
+    asked = {}
+
+    def generate(prompt, streamer=None, stopping_criteria=None, **options):
+        asked.update(options, prompt=prompt)
+        _write(streamer, 9)  # the prompt, which the streamer skips
+        _write(streamer, 1, 2)
+        asked["waited_in_vain"] = not first_read.wait(5)
+        _write(streamer, 3, 4)
+        streamer.end()
+
+    stream = _streaming_llm(generate).stream_response("q", [Document("Small doc", {"source": "a.txt"})], max_tokens=7)
+    first = next(stream)
+    first_read.set()
+    *rest, final = stream
+
+    assert asked["waited_in_vain"] is False
+    assert "".join([first, *rest]) == final.text == "The capital is Paris."
+    assert (final.model_name, final.finish_reason) == ("tiny", "stop")
+    assert "Small doc" in asked["prompt"] and asked["max_new_tokens"] == 7
+
+
+def test_hf_local_failing_halfway_is_an_error_not_a_hang():
+    def generate(prompt, streamer=None, **options):
+        _write(streamer, 9)
+        _write(streamer, 1, 2, 3)
+        raise RuntimeError("out of memory")
+
+    from ragfuse.models import LLMError
+
+    got = []
+    with pytest.raises(LLMError, match="out of memory"):
+        for piece in _streaming_llm(generate).stream_response("q", []):
+            got.append(piece)
+
+    assert "".join(got).startswith("The capital")
+
+
+def test_hf_local_stops_writing_when_the_reader_leaves():
+    import threading
+    import time
+
+    stopped = threading.Event()
+
+    def generate(prompt, streamer=None, stopping_criteria=None, **options):
+        _write(streamer, 9)
+        until = time.monotonic() + 5
+        while time.monotonic() < until:
+            _write(streamer, 2)
+            if any(criterion(None, None) for criterion in stopping_criteria):
+                stopped.set()
+                break
+        streamer.end()
+
+    stream = _streaming_llm(generate).stream_response("q", [])
+    next(stream)
+    stream.close()
+
+    assert stopped.is_set()

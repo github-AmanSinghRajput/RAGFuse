@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Collection, Dict, Iterable, List, Optional, Protocol, Tuple
+from typing import Any, Collection, Dict, Iterable, Iterator, List, Optional, Protocol, Tuple, Union
 
 from .models import Document, LLMResponse
 
@@ -145,6 +145,34 @@ class LLMProvider(ABC):
     ) -> LLMResponse:
         """
         Produce a final answer string (plus token usage, metadata, etc.).
-        If `streaming=True`, implementations may still return the full LLMResponse after completion.
+        `streaming` changes nothing: the full answer is always returned. For an answer
+        in pieces, see `stream_response`.
         """
         raise NotImplementedError
+
+    def stream_response(
+        self,
+        query: str,
+        context_documents: List[Document],
+        *,
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        extra_params: Optional[Dict[str, Any]] = None,
+    ) -> Iterator[Union[str, LLMResponse]]:
+        """
+        Yield the answer's text in pieces as it is written, and last the LLMResponse
+        that `generate_response` would have returned. An error can come after some
+        pieces did. A provider without its own version answers in one piece.
+        """
+        resp = self.generate_response(
+            query,
+            context_documents,
+            system_prompt=system_prompt,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            extra_params=extra_params,
+        )
+        if resp.text:
+            yield resp.text
+        yield resp
