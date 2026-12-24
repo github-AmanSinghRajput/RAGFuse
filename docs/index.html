@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RAGFuse: ask your own documents, get answers with sources</title>
-<meta name="description" content="RAGFuse is an open-source Python toolkit for asking questions about your own documents. The vector database and the LLM are settings: Chroma, Pinecone, Weaviate, Qdrant or PostgreSQL; OpenAI, Claude, Gemini, Ollama, LM Studio or a local Hugging Face model.">
+<title>RAGFuse: OCR, search and AI answers in one Python toolkit</title>
+<meta name="description" content="RAGFuse reads your files, scans and photos included, finds the passages that matter, and writes answers that name their source. Five vector databases, six LLM options, in the cloud or fully offline.">
 <link rel="canonical" href="https://github-amansinghrajput.github.io/RAGFuse/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RAGFuse">
-<meta property="og:title" content="RAGFuse: ask your own documents, get answers with sources">
-<meta property="og:description" content="Open-source Python RAG toolkit. Swap the vector database or the LLM with one setting, or run it fully offline. pip install ragfuse-ai">
+<meta property="og:title" content="RAGFuse: OCR, search and AI answers in one Python toolkit">
+<meta property="og:description" content="RAGFuse reads your files, scans and photos included, finds the passages that matter, and writes answers that name their source. Five vector databases, six LLM options, in the cloud or fully offline. pip install ragfuse-ai">
 <meta property="og:url" content="https://github-amansinghrajput.github.io/RAGFuse/">
 <meta property="og:image" content="https://github-amansinghrajput.github.io/RAGFuse/assets/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -238,8 +238,8 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
     </header>
     <div class="hero-grid">
       <div>
-        <h1>Every answer comes with the file it came from.</h1>
-        <p class="lede">RAGFuse is an open-source Python toolkit for asking questions about your own documents. The vector database and the LLM are settings, from hosted APIs to models that run entirely on your machine.</p>
+        <h1>From a scanned page to a sourced answer.</h1>
+        <p class="lede">RAGFuse reads your files, scans and photos included, finds the passages that matter, and writes answers that name their source. One open-source Python toolkit, in the cloud or fully offline.</p>
       </div>
       <figure class="catalog">
         <div class="card">
@@ -281,8 +281,8 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
     </div>
 
     <section class="s" id="how-it-works" aria-labelledby="how-h">
-      <h2 id="how-h">Your documents go in, and answers come back with their sources.</h2>
-      <p class="sub">Two parts are settings rather than code: where the chunks are stored, and which model writes the answer.</p>
+      <h2 id="how-h">It reads your files, finds the right passage and answers with its source.</h2>
+      <p class="sub">Scans and photos are read on your machine, with headings and tables kept. Where the text is stored and which model writes the answer are settings.</p>
       <div class="flow">
         <div class="box"><h3>Your files</h3><p>PDF, scanned too<br>Word (DOCX)<br>Plain text<br>PNG and JPEG</p></div><span class="to" aria-hidden="true"></span>
         <div class="box"><h3>Embeddings</h3><p>Hugging Face models, on your machine</p></div><span class="to" aria-hidden="true"></span>
@@ -406,10 +406,11 @@ RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct</pre><button class="copy" type="button" da
       <p class="sub">Small on purpose, finished properly. Have a view on the order? Say so in the <a href="https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8">ideas thread</a>.</p>
       <div class="road">
         <div>
-          <h3>Shipped<span class="when">1.3.0, 24 December 2026</span></h3>
+          <h3>Shipped<span class="when">1.3, 24 December 2026</span></h3>
           <ul>
             <li>Answers you can read while they are written, with every LLM</li>
             <li>Optional reranking with a small local model</li>
+            <li>Local Hugging Face chat models get their own format and finish cleanly <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/21">#21</a></li>
             <li>Ollama answers from your documents, like every other LLM <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/19">#19</a></li>
             <li>Weaviate number fields take whole numbers and decimals <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/18">#18</a></li>
           </ul>
@@ -467,7 +468,7 @@ class MyLLM(LLMProvider):
     <div class="foot">
       <div>
         <a class="word" href="./">RAGFuse</a>
-        <p>Open-source RAG toolkit for Python, MIT licence.<br>Made by <a href="https://asrajput.com">Aman Singh Rajput</a>.</p>
+        <p>OCR, search and AI answers in Python. Open source, MIT licence.<br>Made by <a href="https://asrajput.com">Aman Singh Rajput</a>.</p>
       </div>
       <div>
         <h2>Project</h2>
@@ -514,7 +515,7 @@ class MyLLM(LLMProvider):
     gemini: { lines: ["RAGFUSE_LLM_PROVIDER=gemini", "GEMINI_API_KEY=..."], extra: "gemini", local: false },
     ollama: { lines: ["RAGFUSE_LLM_PROVIDER=ollama", "RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct"], extra: null, local: true },
     lmstudio: { lines: ["RAGFUSE_LLM_PROVIDER=openai", "RAGFUSE_LLM_MODEL=qwen2.5-7b-instruct", "RAGFUSE_LLM_API_BASE_URL=http://localhost:1234/v1", "OPENAI_API_KEY=lm-studio"], extra: null, local: true },
-    hf: { lines: ["RAGFUSE_LLM_PROVIDER=huggingface_local", "RAGFUSE_LLM_MODEL=Qwen/Qwen2.5-0.5B-Instruct"], extra: "hf-local", local: true }
+    hf: { lines: ["RAGFUSE_LLM_PROVIDER=huggingface_local", "RAGFUSE_LLM_MODEL=Qwen/Qwen2.5-7B-Instruct"], extra: "hf-local", local: true }
   };
   var state = { db: "chroma", llm: "openai" };
   var env = document.getElementById("env"), note = document.getElementById("note");
