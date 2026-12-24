@@ -14,9 +14,9 @@
 <meta property="og:image" content="https://github-amansinghrajput.github.io/RAGFuse/assets/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="RAGFuse: every answer comes with the file it came from. pip install ragfuse-ai">
+<meta property="og:image:alt" content="RAGFuse: from a scanned page to a sourced answer. A scanned service record with one table row marked, and the question it answers.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#15203A">
+<meta name="theme-color" content="#DFE5EE">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -44,46 +44,38 @@ code,pre,kbd{font-family:var(--mono)}
 .skip{position:absolute;left:-9999px;top:8px;background:var(--paper);color:var(--ink);padding:10px 14px;border-radius:8px;z-index:10}
 .skip:focus{left:16px}
 :focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:4px}
-.hero :focus-visible{outline-color:#fff}
-.hero .bar :focus-visible{outline-color:var(--blue)}
 
 /* ---------- hero ---------- */
-.hero{position:relative;color:#fff;isolation:isolate}
-.hero-photo,.hero-photo img{position:absolute;inset:0;width:100%;height:100%}
-.hero-photo{z-index:-2}
-.hero-photo img{object-fit:cover;object-position:center 40%}
-.hero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(21,32,58,.88) 0%,rgba(21,32,58,.70) 52%,rgba(21,32,58,.58) 100%)}
-.top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:28px 0}
+.hero{background:#DFE5EE;overflow:hidden}
+.top{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:28px 0}
 .word{font:500 27px/1 var(--serif);letter-spacing:-.01em;text-decoration:none}
 .top nav{display:flex;gap:32px;font-size:15px;font-weight:500}
-.top nav a{text-decoration:none;opacity:.9}
-.top nav a:hover{opacity:1;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
-.hero-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:72px;align-items:center;padding-top:64px}
-h1{font:500 clamp(44px,5.6vw,78px)/1.02 var(--serif);letter-spacing:-.025em;max-width:12ch}
-.lede{margin-top:28px;max-width:33em;font-size:19.5px;line-height:1.6;color:#DCE2EE}
-.catalog{justify-self:end;width:100%;max-width:440px}
-.card{--cx:28px;--cy:24px;position:relative;background:var(--card);color:var(--ink);border-radius:3px;box-shadow:0 30px 60px rgba(8,14,28,.45);padding:var(--cy) var(--cx) 46px;
-  background-image:repeating-linear-gradient(var(--card) 0 29px,#CBD7EA 29px 30px)}
-.card:after{content:"";position:absolute;left:50%;bottom:13px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:rgba(21,32,58,.55);box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
-.card .q{font:500 21px/1.3 var(--serif);margin:calc(var(--cy) * -1) calc(var(--cx) * -1) 0;padding:var(--cy) var(--cx) 14px;background:var(--card);border-bottom:2px solid var(--catalog);border-radius:3px 3px 0 0}
-.card dl{display:grid;grid-template-columns:auto 1fr;column-gap:16px;margin-top:16px;font-size:16px;line-height:30px}
-.card dt{font:500 14px/30px var(--mono);color:var(--oak)}
-.card dd{margin:0;font-weight:500}
-.card .dim{color:var(--muted);font-weight:400}
-.catalog p{margin-top:16px;font-size:14.5px;line-height:1.5;color:#E3E8F3;text-shadow:0 1px 2px rgba(8,14,28,.6)}
-.bar-wrap{position:relative;z-index:2;margin-top:72px;margin-bottom:-54px}
-.bar{background:var(--paper);color:var(--ink);border-radius:12px;box-shadow:0 24px 48px rgba(21,32,58,.18);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:30px;padding:20px 22px 20px 20px}
-.bar p{font-size:15px;color:var(--muted);line-height:1.5}
-.cmd{display:flex;align-items:center;background:var(--code-bg);border-radius:8px;min-height:56px;padding-left:20px;font:500 18px var(--mono);white-space:nowrap}
+.top nav a{text-decoration:none}
+.top nav a:hover{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1fr) 620px;gap:72px;min-height:728px}
+.pitch{padding:64px 0 52px}
+h1{font:500 clamp(44px,5.5vw,78px)/1.02 var(--serif);letter-spacing:-.025em;max-width:11ch}
+.lede{margin-top:28px;max-width:32em;font-size:19.5px;line-height:1.6;color:#46516A}
+.start{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
+.small{margin-top:18px;font-size:15px;color:#46516A}
+.cmd{display:flex;align-items:center;background:var(--paper);border-radius:9px;min-height:56px;padding-left:20px;font:500 17px var(--mono);white-space:nowrap}
 .cmd code{font:inherit;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
 .cmd code::-webkit-scrollbar{display:none}
-.copy{appearance:none;border:0;background:none;cursor:pointer;font:600 14px var(--sans);color:var(--blue);padding:0 18px;align-self:stretch;border-left:1px solid var(--rule);margin-left:20px;min-width:74px}
-.copy:hover{color:var(--blue-deep)}
-.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--blue);color:#fff;text-decoration:none;font-weight:600;padding:16px 22px;border-radius:9px;white-space:nowrap}
+.copy{appearance:none;border:0;background:none;cursor:pointer;font:600 14px var(--sans);color:var(--blue-deep);padding:0 16px;align-self:stretch;border-left:1px solid var(--rule);margin-left:18px;min-width:70px}
+.copy:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;background:var(--blue);color:#fff;text-decoration:none;font-weight:600;padding:0 18px;border-radius:9px;white-space:nowrap}
 .btn:hover{background:var(--blue-deep)}
+.found{position:relative}
+.paper{position:absolute;top:0;left:0;width:640px;transform:rotate(2.2deg);box-shadow:0 40px 80px rgba(21,32,58,.3)}
+.paper img{width:100%;height:auto}
+.marker{position:absolute;left:9.9%;top:37.5%;width:79.6%;height:3.5%;background:#FFE36E;mix-blend-mode:multiply;transform:rotate(-.9deg)}
+.slip{position:absolute;left:-40px;top:508px;width:470px;background:var(--card);border-radius:3px;box-shadow:0 24px 50px rgba(21,32,58,.28)}
+.slip .q{font:500 22px/1.3 var(--serif);padding:20px 26px 13px;border-bottom:2px solid var(--catalog)}
+.slip .a{padding:15px 26px 0;font-weight:500;line-height:1.5}
+.slip .f{padding:4px 26px 20px;font:500 14px/1.5 var(--mono);color:var(--oak)}
 
 /* ---------- sections ---------- */
-.works{padding:114px 0 24px;display:flex;align-items:center;gap:20px 40px;flex-wrap:wrap;color:var(--muted);font-size:15px}
+.works{padding:52px 0 20px;display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:20px 40px;color:var(--muted);font-size:15px}
 .works ul{display:flex;gap:16px 24px;flex-wrap:wrap;list-style:none;padding:0}
 .works li{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:600;font-size:16px}
 .works img{width:22px;height:22px;mix-blend-mode:multiply}
@@ -95,16 +87,44 @@ h3{font:500 23px/1.25 var(--serif);letter-spacing:-.01em}
 .sub a:hover,.prose a:hover,.links a:hover,footer a:hover{text-decoration-color:currentColor}
 .ic{font:400 .86em var(--mono);background:#E9ECF2;padding:2px 6px;border-radius:5px}
 
-/* how it works */
-.flow{margin-top:44px;display:grid;grid-template-columns:1fr auto 1fr auto 1.2fr auto 1.25fr auto 1fr;align-items:stretch}
-.box{background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:20px 22px}
-.box.set{border:1.5px solid var(--blue);background:#FBFCFF}
-.box h3{font:500 14px var(--sans);color:var(--muted);margin-bottom:10px;letter-spacing:0}
-.box p{font-weight:600;font-size:17px;line-height:1.55}
-.box code{display:block;margin-top:12px;font-size:12.5px;color:var(--blue)}
-.flow .to{align-self:center;width:28px;height:1px;background:#9AA4B5;margin:0 8px;position:relative}
-.flow .to:after{content:"";position:absolute;right:-1px;top:-4px;border:4.5px solid transparent;border-left:7px solid #9AA4B5;border-right:0}
-.ways{margin-top:22px;color:var(--muted);font-size:16px}
+/* read: the scan and its text */
+.read .sub code{white-space:nowrap}
+.cmp{--v:.45;--x:calc(28px + (100% - 56px)*var(--v));position:relative;margin-top:44px;aspect-ratio:1120/510;overflow:hidden;container-type:inline-size;background:#E9E8E4}
+.cmp>picture img{width:100%;height:100%;object-fit:cover}
+.cmp>picture{position:absolute;inset:0}
+.txt{--u:calc(100cqw/1120);position:absolute;inset:0;background:#EEF2FF;clip-path:inset(0 0 0 var(--x));font-size:calc(27*var(--u));line-height:1.3;font-weight:500}
+.txt h3{position:absolute;left:calc(66*var(--u));font:600 calc(29*var(--u))/1 var(--sans);letter-spacing:0}
+.txt h3:first-child{top:calc(20*var(--u))}
+.txt h3~h3{top:calc(367*var(--u))}
+.txt table{position:absolute;left:calc(66*var(--u));top:calc(66*var(--u));width:calc(980*var(--u));border-collapse:collapse;table-layout:fixed}
+.txt tr{height:calc(60.4*var(--u))}
+.txt th,.txt td{text-align:left;padding:0 0 0 calc(20*var(--u));border-top:1.5px solid #B4C1F3;border-bottom:1.5px solid #B4C1F3;white-space:nowrap}
+.txt th{font-weight:600}
+.txt th:nth-child(1){width:44.5%}
+.txt th:nth-child(2){width:22.2%}
+.txt p{position:absolute;left:calc(66*var(--u));top:calc(407*var(--u));font-size:calc(25*var(--u));line-height:calc(43*var(--u));white-space:nowrap}
+.bar{position:absolute;top:0;bottom:0;left:var(--x);width:4px;margin-left:-2px;background:var(--blue);pointer-events:none}
+.bar:after{content:"";position:absolute;left:50%;top:66%;width:52px;height:52px;margin:-26px;border-radius:50%;background:linear-gradient(#fff,#fff) 21px 50%/3px 18px no-repeat,linear-gradient(#fff,#fff) 28px 50%/3px 18px no-repeat,var(--blue)}
+.cmp input{appearance:none;-webkit-appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;background:none;cursor:ew-resize;opacity:0;touch-action:pan-y}
+.cmp input::-webkit-slider-thumb{-webkit-appearance:none;width:56px;height:100cqh}
+.cmp input::-moz-range-thumb{width:56px;height:100%;border:0}
+.cmp:has(input:focus-visible){outline:3px solid var(--blue);outline-offset:4px}
+.capt{display:flex;justify-content:space-between;gap:24px;margin-top:14px;font-size:15px;color:var(--muted)}
+
+/* search */
+.terms{display:grid;gap:0}
+.terms div{padding:20px 0;border-top:1px solid #C9D0DC}
+.terms div:last-child{padding-bottom:0}
+.terms dt{font:500 23px/1.25 var(--serif);letter-spacing:-.01em}
+.terms dd{margin:6px 0 0;color:var(--muted);max-width:34em}
+
+/* answer */
+.answer{background:var(--ink);color:#fff}
+.answer .prose{color:#C6CEDF}
+.answer .prose b{color:#fff}
+.term{background:#0E1730;border-radius:10px;padding:28px 30px;font:400 15px/1.8 var(--mono);white-space:pre-wrap;color:#C6CEDF;overflow-wrap:anywhere}
+.term b{font-weight:500;color:#fff}
+.by{margin-top:14px;font-size:15px;color:#A9B4CB}
 
 /* swap */
 .swap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:64px;align-items:start}
@@ -122,7 +142,7 @@ h3{font:500 23px/1.25 var(--serif);letter-spacing:-.01em}
 .file pre{font:inherit;white-space:pre}
 .file mark{background:var(--mark);color:inherit;padding:1px 3px;border-radius:3px;transition:background-color .6s}
 .file mark.fresh{background:#FFD95A}
-.file .c{color:#8A93A5}
+.file .c{color:#626B7E}
 .note{padding:14px 20px;border-top:1px solid var(--rule);font-size:15px;color:var(--muted)}
 .note b{color:var(--ink);font-weight:600}
 
@@ -136,7 +156,7 @@ h3{font:500 23px/1.25 var(--serif);letter-spacing:-.01em}
 .code .copy{position:absolute;top:0;right:0;height:52px;margin:0;border-left:1px solid var(--rule);border-radius:0 10px 0 0}
 .code + .code{margin-top:12px}
 .code pre:only-child{padding-right:20px}
-.c{color:#7A8396}
+.c{color:#626B7E}
 .tabs{display:flex;gap:4px;margin-bottom:12px;background:var(--code-bg);padding:4px;border-radius:9px;width:max-content;max-width:100%;overflow-x:auto}
 .tabs button{appearance:none;border:0;background:none;cursor:pointer;font:500 15px var(--sans);padding:7px 14px;border-radius:6px;color:var(--muted);white-space:nowrap}
 .tabs button[aria-selected="true"]{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(21,32,58,.14)}
@@ -175,19 +195,22 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
 .credit{margin-top:40px;padding-top:20px;border-top:1px solid var(--rule);font-size:13.5px}
 
 /* ---------- smaller screens ---------- */
+@media (max-width:1240px){
+  .hero-grid{grid-template-columns:minmax(0,1fr) 480px;gap:56px;min-height:640px}
+  .paper{width:520px}
+  .slip{left:-40px;top:420px;width:410px}
+}
 @media (max-width:1100px){
-  .flow{grid-template-columns:minmax(0,1fr);gap:0}
-  .flow .to{width:1px;height:22px;margin:6px 0 6px 28px}
-  .flow .to:after{right:-4px;top:auto;bottom:-1px;border:4.5px solid transparent;border-top:7px solid #9AA4B5;border-bottom:0}
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:44px;min-height:0}
+  .pitch{padding:28px 0 0}
+  .found{height:min(118vw,600px)}
+  .paper{width:min(100%,560px)}
+  .slip{left:0;top:auto;bottom:28px;width:min(100%,430px)}
   .swap,.split{grid-template-columns:minmax(0,1fr);gap:36px}
 }
 @media (max-width:900px){
   :root{--pad:24px}
   .top nav a:not(.keep){display:none}
-  .hero-grid{grid-template-columns:minmax(0,1fr);gap:40px;padding-top:32px}
-  .catalog{justify-self:start}
-  .bar{grid-template-columns:minmax(0,1fr);gap:16px}
-  .bar .btn{width:100%}
   .step{grid-template-columns:minmax(0,1fr);gap:12px}
   .step h3{padding-top:0}
   .road{grid-template-columns:minmax(0,1fr);gap:32px}
@@ -198,18 +221,43 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
 @media (max-width:560px){
   body{font-size:16.5px}
   .lede{font-size:18px}
-  .bar{padding:16px}
-  .cmd{font-size:15px;padding-left:14px}
+  .start{display:grid}
+  .slip .q{font-size:20px;padding:16px 20px 11px}
+  .slip .a{font-size:15px;padding:13px 20px 0}
+  .slip .f{padding:3px 20px 16px}
+  .cmd{font-size:15px;padding-left:16px}
   .copy{margin-left:10px;padding:0 12px;min-width:0}
-  .card{--cx:20px;--cy:20px;padding-bottom:44px}
-  .card dl{grid-template-columns:1fr;row-gap:0}
-  .card dd + dt{margin-top:6px}
   .code pre{padding-right:20px;padding-top:56px}
-  .works{padding-top:96px}
+  .works{padding-top:40px;grid-template-columns:minmax(0,1fr);gap:14px}
+  .works ul+span{margin-top:14px}
   .works ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;width:100%}
   .pick{flex-direction:column;align-items:stretch;gap:10px}
   .pick .lab{width:auto}
   .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* on a phone the scan and its text stack, so both stay readable */
+@media (max-width:760px){
+  .cmp{aspect-ratio:auto;overflow:visible;container-type:normal;background:none}
+  .cmp>picture{position:static}
+  .cmp>picture img{height:auto}
+  .bar,.cmp input{display:none}
+  .txt{position:static;clip-path:none;padding:22px 20px;font-size:15px}
+  .txt h3,.txt h3:first-child,.txt h3~h3,.txt table,.txt p{position:static;width:100%}
+  .txt h3{font-size:17px;line-height:1.3}
+  .txt h3~h3{margin-top:22px}
+  .txt table{margin-top:10px}
+  .txt tr{height:42px}
+  .txt th,.txt td{padding:0 8px 0 0}
+  .txt p{margin-top:6px;font-size:15px;line-height:1.55;font-weight:400;white-space:normal}
+  .txt br{display:none}
+  .txt table{table-layout:auto;font-size:14px}
+  .txt td{white-space:normal}
+  .txt th:nth-child(n){width:auto}
+  .txt tr>:last-child{padding-right:0}
+  .capt{display:block}
+  .capt span+span{display:none}
+  .read .sub code{white-space:normal}
+  .term{padding:20px;font-size:14.5px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -221,56 +269,54 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="hero">
-  <picture class="hero-photo">
-    <source type="image/webp" srcset="assets/photo/catalog-1200.webp 1200w, assets/photo/catalog-2200.webp 2200w" sizes="100vw">
-    <img src="assets/photo/catalog-1200.jpg" srcset="assets/photo/catalog-1200.jpg 1200w, assets/photo/catalog-2200.jpg 2200w" sizes="100vw" alt="" fetchpriority="high">
-  </picture>
   <div class="wrap">
     <header class="top">
       <a class="word" href="./">RAGFuse</a>
       <nav aria-label="Main">
+        <a href="#what-it-does">What it does</a>
         <a href="#quick-start">Quick start</a>
-        <a href="#how-it-works">How it works</a>
+        <a href="#offline">Offline</a>
         <a href="#roadmap">Roadmap</a>
-        <a href="#contribute">Contribute</a>
         <a class="keep" href="https://github.com/github-AmanSinghRajput/RAGFuse">GitHub</a>
       </nav>
     </header>
-    <div class="hero-grid">
-      <div>
+    <section class="hero-grid" aria-label="RAGFuse in short">
+      <div class="pitch">
         <h1>From a scanned page to a sourced answer.</h1>
         <p class="lede">RAGFuse reads your files, scans and photos included, finds the passages that matter, and writes answers that name their source. One open-source Python toolkit, in the cloud or fully offline.</p>
-      </div>
-      <figure class="catalog">
-        <div class="card">
-          <div class="q">Can I get my money back after six weeks?</div>
-          <dl>
-            <dt>refunds.txt</dt><dd>After 30 days we offer store credit instead.</dd>
-            <dt class="dim">support.txt</dt><dd class="dim">Write to the help desk and we reply within one working day.</dd>
-          </dl>
+        <div class="start">
+          <div class="cmd"><code id="install-cmd">pip install ragfuse-ai</code><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
+          <a class="btn" href="https://github.com/github-AmanSinghRajput/RAGFuse">Star on GitHub</a>
         </div>
-        <p>Taken from a RAGFuse run. The question and its best match share no keywords, so it finds the passage by meaning.</p>
-      </figure>
-    </div>
-    <div class="bar-wrap">
-      <div class="bar">
-        <div class="cmd"><code id="install-cmd">pip install ragfuse-ai</code><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
-        <p>MIT licence. Python 3.11 to 3.14. Use it from the command line, from Python, or as a REST API.</p>
-        <a class="btn" href="https://github.com/github-AmanSinghRajput/RAGFuse">Star on GitHub</a>
+        <p class="small">MIT licence. Python 3.11 to 3.14.</p>
       </div>
-    </div>
+      <div class="found">
+        <div class="paper">
+          <img src="assets/scan/page-960.jpg" srcset="assets/scan/page-720.webp 720w, assets/scan/page-1280.webp 1280w" sizes="(max-width:900px) 92vw, 640px" width="1280" height="1811" alt="A scanned service record for a boiler, with a table of what is covered and until when" fetchpriority="high">
+          <div class="marker" aria-hidden="true"></div>
+        </div>
+        <div class="slip">
+          <p class="q">How long is the fan guaranteed?</p>
+          <p class="a">Pump and fan, 5 years, ends 3 March 2031</p>
+          <p class="f">boiler.pdf</p>
+        </div>
+      </div>
+    </section>
   </div>
 </div>
 
 <main id="main">
   <div class="wrap">
-    <div class="works">Works with
+    <div class="works"><span>Databases</span>
       <ul>
         <li><img src="assets/logos/chroma.png" alt="" width="22" height="22">Chroma</li>
         <li><img src="assets/logos/pinecone.png" alt="" width="22" height="22">Pinecone</li>
         <li><img src="assets/logos/weaviate.png" alt="" width="22" height="22">Weaviate</li>
         <li><img src="assets/logos/qdrant.png" alt="" width="22" height="22">Qdrant</li>
         <li><img src="assets/logos/postgresql.png" alt="" width="22" height="22">PostgreSQL</li>
+      </ul>
+      <span>Models</span>
+      <ul>
         <li><img src="assets/logos/openai.svg" alt="" width="22" height="22">OpenAI</li>
         <li><img src="assets/logos/claude.svg" alt="" width="22" height="22">Claude</li>
         <li><img src="assets/logos/gemini.svg" alt="" width="22" height="22">Gemini</li>
@@ -280,23 +326,74 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
       </ul>
     </div>
 
-    <section class="s" id="how-it-works" aria-labelledby="how-h">
-      <h2 id="how-h">It reads your files, finds the right passage and answers with its source.</h2>
-      <p class="sub">Scans and photos are read on your machine, with headings and tables kept. Where the text is stored and which model writes the answer are settings.</p>
-      <div class="flow">
-        <div class="box"><h3>Your files</h3><p>PDF, scanned too<br>Word (DOCX)<br>Plain text<br>PNG and JPEG</p></div><span class="to" aria-hidden="true"></span>
-        <div class="box"><h3>Embeddings</h3><p>Hugging Face models, on your machine</p></div><span class="to" aria-hidden="true"></span>
-        <div class="box set"><h3>Vector database</h3><p>Chroma<br>Pinecone<br>Weaviate<br>Qdrant<br>PostgreSQL</p><code>RAGFUSE_VECTOR_STORE_<wbr>PROVIDER</code></div><span class="to" aria-hidden="true"></span>
-        <div class="box set"><h3>LLM</h3><p>OpenAI<br>Claude<br>Gemini<br>Ollama<br>LM Studio<br>Local Hugging Face</p><code>RAGFUSE_LLM_PROVIDER</code></div><span class="to" aria-hidden="true"></span>
-        <div class="box"><h3>You get</h3><p>An answer as it is written, and the passages it came from</p></div>
+    <section class="s read" id="what-it-does" aria-labelledby="read-h">
+      <h2 id="read-h">Scans become text, tables included.</h2>
+      <p class="sub">Scanned PDFs, PNG and JPEG are read on your machine with <code class="ic">pip install "ragfuse-ai[ocr]"</code>. Headings, tables and reading order stay as they were. Typed PDFs, Word and text files are read directly.</p>
+      <div class="cmp" id="cmp">
+        <picture>
+          <source type="image/webp" srcset="assets/scan/table-1120.webp 1120w, assets/scan/table-2240.webp 2240w" sizes="(max-width:1392px) 94vw, 1296px">
+          <img src="assets/scan/table-1120.jpg" width="1120" height="510" alt="Part of the scanned page: the table of what is covered, slightly tilted and grainy" loading="lazy">
+        </picture>
+        <div class="txt">
+          <h3>What is covered</h3>
+          <table>
+            <tr><th scope="col">Part</th><th scope="col">Cover</th><th scope="col">Ends</th></tr>
+            <tr><td>Heat exchanger</td><td>10 years</td><td>3 March 2036</td></tr>
+            <tr><td>Pump and fan</td><td>5 years</td><td>3 March 2031</td></tr>
+            <tr><td>Controls and wiring</td><td>2 years</td><td>3 March 2028</td></tr>
+          </table>
+          <h3>Keeping the cover valid</h3>
+          <p>Have the boiler serviced once a year by a registered engineer and keep the receipt.<br> Missing a yearly service ends the cover on the pump and fan.</p>
+        </div>
+        <div class="bar" aria-hidden="true"></div>
+        <input type="range" min="0" max="100" value="45" aria-label="Compare the scan with the text RAGFuse read from it">
       </div>
-      <p class="ways">Use it from the command line (<code class="ic">ragfuse</code>), from Python (<code class="ic">RAGPipeline</code>) or as a REST API (<code class="ic">ragfuse serve</code>).</p>
+      <div class="capt"><span>The scan, and what RAGFuse read from it</span><span>Drag the handle to compare</span></div>
     </section>
 
+    <section class="s split" aria-labelledby="find-h">
+      <div>
+        <h2 id="find-h">It finds the right passage, even in other words.</h2>
+        <div class="prose"><p>The question at the top of this page asks what is guaranteed. The page only ever says cover. RAGFuse put the right table first.</p></div>
+      </div>
+      <dl class="terms">
+        <div><dt>By meaning</dt><dd>On every database, so a question finds text that says it differently.</dd></div>
+        <div><dt>By exact words too</dt><dd>On PostgreSQL and Weaviate, one dial blends in keywords such as names and product codes.</dd></div>
+        <div><dt>Within the files you choose</dt><dd>One filter language that works the same on all five databases.</dd></div>
+        <div><dt>With a second look</dt><dd>An optional small model on your machine reads the results again and puts the best ones first.</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <section class="s answer" aria-labelledby="ans-h">
+    <div class="wrap split">
+      <div>
+        <h2 id="ans-h">It writes the answer and names the file.</h2>
+        <div class="prose">
+          <p>Read the answer while it is written, in the terminal, in Python or over the REST API. It comes with <b>the passages it was built from</b>, so anyone can check it.</p>
+          <p>Edit a file and ingest it again, and answers follow the new version.</p>
+        </div>
+      </div>
+      <div>
+        <div class="term"><b>$ ragfuse ask "Who installed the boiler, and when?"</b>
+
+Answer:
+<b>The boiler was installed by J. Carter on 3 March 2026.</b>
+
+Sources:
+  [1] boiler.pdf
+  [2] boiler.pdf
+  [3] boiler.pdf</div>
+        <p class="by">Printed by RAGFuse on a laptop, with a small local model and the scan above.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
     <section class="s swap" aria-labelledby="swap-h">
       <div>
-        <h2 id="swap-h">Change the model without touching your code.</h2>
-        <p class="sub">Pick a database and an LLM. Only the settings file changes, so moving from OpenAI to a model on your laptop is a few lines in <code class="ic">.env</code>.</p>
+        <h2 id="swap-h">Change the database or the model, not your code.</h2>
+        <p class="sub">Pick a database and an LLM. Only the settings change, so moving from OpenAI to a model on your laptop is a few lines in <code class="ic">.env</code>.</p>
       </div>
       <div class="panel">
         <div class="pick"><span class="lab" id="db-lab">Database</span>
@@ -403,7 +500,7 @@ RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct</pre><button class="copy" type="button" da
     <!-- ROADMAP: update on each release -->
     <section class="s" id="roadmap" aria-labelledby="road-h">
       <h2 id="road-h">Where RAGFuse is going.</h2>
-      <p class="sub">Small on purpose, finished properly. Have a view on the order? Say so in the <a href="https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8">ideas thread</a>.</p>
+      <p class="sub">A few things at a time, each one finished properly. Have a view on the order? Say so in the <a href="https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8">ideas thread</a>.</p>
       <div class="road">
         <div>
           <h3>Shipped<span class="when">1.3, 24 December 2026</span></h3>
@@ -495,7 +592,7 @@ class MyLLM(LLMProvider):
         </ul>
       </div>
     </div>
-    <p class="credit">Photo by <a href="https://unsplash.com/@worldtravelwithjean">Jéan Béller</a> on <a href="https://unsplash.com/photos/wall-of-vintage-wooden-filing-cabinet-drawers-YY-5PSgjYuY">Unsplash</a>. Logos belong to their owners.</p>
+    <p class="credit">The scanned page is a sample made for this site, and the text beside it is what RAGFuse read. The yellow marker was added by hand. Logos belong to their owners.</p>
   </div>
 </footer>
 
@@ -534,6 +631,7 @@ class MyLLM(LLMProvider):
     if (d.local && l.local && d.disk) msg = d.disk + " on disk with a local model: <b>nothing leaves your machine</b>, and app.py stays the same.";
     if (extras.length) msg += ' Install with <code class="ic">pip install "ragfuse-ai[' + extras.join(",") + ']"</code>.';
     note.innerHTML = msg;
+    reach();
     if (changed) setTimeout(function () { var m = env.querySelector("mark.fresh"); if (m) m.classList.remove("fresh"); }, 700);
   }
   document.querySelectorAll(".seg").forEach(function (group) {
@@ -546,6 +644,18 @@ class MyLLM(LLMProvider):
   });
   render(null);
 
+  // Code that scrolls sideways can be reached and scrolled with the keyboard.
+  function reach() {
+    document.querySelectorAll(".file, .code pre").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  reach(); window.addEventListener("resize", reach);
+
+  // The scan and its text: the handle follows the slider.
+  var cmp = document.getElementById("cmp"), range = cmp.querySelector("input");
+  range.addEventListener("input", function () { cmp.style.setProperty("--v", range.value / 100); });
+
   // Tabs with arrow-key support.
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
   function select(tab) {
@@ -555,6 +665,7 @@ class MyLLM(LLMProvider):
       t.tabIndex = on ? 0 : -1;
       document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
     });
+    reach();
   }
   tabs.forEach(function (t, i) {
     t.addEventListener("click", function () { select(t); });
