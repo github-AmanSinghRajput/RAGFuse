@@ -205,9 +205,9 @@
   - Skip precompute when using Chroma (store-level embedding bound)
   - Benchmark impact and document behavior
 
-- [ ] 21b. Streaming support (OpenAI provider)
-  - Implement streaming token events and callback interface
-  - Fallback to non-streaming where unavailable
+- [x] 21b. Streaming support (every LLM provider)
+  - `ask_stream()`, `ragfuse ask` and `POST /query/stream`
+  - A provider without streaming answers in one piece
 
 - [ ] 22. Deployment
 

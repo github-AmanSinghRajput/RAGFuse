@@ -42,7 +42,7 @@ OPENAI_API_KEY=<your Together key>
 ```
 
 - Keys: your project's API keys page in Together's settings. Models: Together's [serverless model list](https://docs.together.ai/docs/serverless/models); `deepseek-ai/DeepSeek-V4.1-Flash` is another chat model there.
-- Pick a serverless model. Together's passthrough models answer only streaming requests, and RAGFuse does not stream yet.
+- Pick a serverless model. Together's passthrough models answer only streaming requests, so they need `ragfuse ask`, `ask_stream()` or `POST /query/stream` (we have not tried them).
 
 ## OpenRouter
 

@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented here.
 
+## [1.3.0] - 2026-12-24
+
+### Added
+- Streaming answers with every LLM provider. `RAGPipeline.ask_stream()` yields the answer in pieces and ends with the same `RAGResponse` as `ask()`; `ragfuse ask` prints words as they arrive; `POST /query/stream` sends them as Server-Sent Events (`text`, then `done` or `error`). An answer that breaks off halfway is always an error, never a silent cut, and a reader who leaves closes the connection to the LLM.
+- Reranking, off by default: search for four times as many passages, then keep the ones a local cross-encoder scores highest. `rerank=True` in `ask()`, `ask_stream()` and `get_similar_documents()`, `ragfuse ask --rerank`, `rerank` in the REST API, or `RAGFUSE_RERANK_ENABLED=true` for every question. Works with every vector store. `RAGFUSE_RERANK_MODEL` picks the model. The README has measurements, including a case where it made results worse.
+- `LLMProvider.stream_response()` and `Reranker`, for providers you write yourself. An LLM provider without the first still works with `ask_stream()`: its answer arrives in one piece.
+
+### Changed
+- `ragfuse ask` shows an LLM failure as a short message with exit code 1 instead of a traceback.
+- `RAGFUSE_LLM_STREAMING` and `ask(streaming=...)` are still accepted. They never did anything and still don't: use `ask_stream()`.
+
+### Fixed
+- Ollama: the model was not told to answer from the documents, and didn't see file names ([#19](https://github.com/github-AmanSinghRajput/RAGFuse/issues/19)). It now gets the same prompt as the other LLMs.
+- Weaviate: a number field took its type from its first value, so after a whole number the decimals were left out ([#18](https://github.com/github-AmanSinghRajput/RAGFuse/issues/18)). Number fields made from now on take both, and whole numbers still come back whole.
+
+### Upgrading from 1.2
+- Weaviate collections you already have keep their field types. Ingest into a new collection if a field needs whole numbers and decimals.
+
 ## [1.2.1] - 2026-12-23
 
 ### Fixed

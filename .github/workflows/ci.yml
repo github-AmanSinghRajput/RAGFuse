@@ -116,7 +116,7 @@ jobs:
         # -rs lists skipped tests, so a test that silently skipped shows up in the log.
         run: >-
           python -m pytest -o addopts="" -q -rs
-          tests/test_weaviate_integration.py tests/test_qdrant_store.py
+          tests/test_weaviate_store.py tests/test_weaviate_integration.py tests/test_qdrant_store.py
           tests/test_pgvector_store.py tests/test_store_contract.py
 
   package:

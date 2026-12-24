@@ -16,7 +16,7 @@ pip install ragfuse-ai
 
 **Website:** [github-amansinghrajput.github.io/RAGFuse](https://github-amansinghrajput.github.io/RAGFuse/)  
 **Made by:** [Aman Singh Rajput](https://asrajput.com)  
-**New in 1.2:** PostgreSQL with pgvector, and an edited file now replaces its old version when you ingest it again. See the [changelog](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md).
+**New in 1.3:** answers that appear as they are written, with every LLM, and optional reranking with a local model. See the [changelog](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md).
 
 ---
 
@@ -26,6 +26,8 @@ pip install ragfuse-ai
 - **Answers with sources**: every answer comes back with the chunks it was built from, including the file name and page.
 - **One filter language**: the same metadata filter works on every vector store ([Filtering](#filtering)).
 - **Hybrid search**: blend keyword and meaning search on PostgreSQL and Weaviate with one `alpha` dial ([Hybrid search](#hybrid-search)).
+- **Streaming answers**: read the answer while the LLM writes it, in the terminal, in Python and over the REST API ([Streaming](#streaming)).
+- **Reranking**: a small local model can reorder what the search found, so the passages that answer the question come first ([Reranking](#reranking)).
 - **Scanned PDFs and images**: the optional `ocr` extra reads pages without a text layer, and PNG and JPEG files, with Docling ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
 - **Simple pipeline**: `RAGPipeline.add_documents()`, then `RAGPipeline.ask()`.
 - **CLI and REST API**: ingest and query from the terminal, or through `/ingest` and `/query`.
@@ -93,6 +95,9 @@ ragfuse ask "What is RAG?" --alpha 0.5
 
 # Only search some files
 ragfuse ask "What is RAG?" --filter source=docs/sample.txt
+
+# Let a local model pick the best passages from a wider search
+ragfuse ask "What is RAG?" --rerank
 
 # Start the REST API server
 ragfuse serve
@@ -188,7 +193,7 @@ warning if it is reachable from the network without one.
 ### Endpoints
 
 - `GET /health`
-  - Returns: `{ "status": "ok", "version": "1.2.1" }`
+  - Returns: `{ "status": "ok", "version": "1.3.0" }`
 - `POST /ingest`  
   - Form fields:  
     - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name, and a file with the same name replaces the earlier one). To accept `.png` / `.jpg` / `.jpeg`, add them to `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` and install the `ocr` extra ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md))  
@@ -203,6 +208,9 @@ warning if it is reachable from the network without one.
     - `collection` (optional)
     - `persist_dir` (optional): must match the server's configured Chroma directory
     - `filters` (optional): a filter in the [shared filter language](#filtering), e.g. `{"source": "docs/sample.txt"}`
+    - `rerank` (optional): turn [reranking](#reranking) on or off for this question (bool, default: the server's setting)
+- `POST /query/stream`
+  - The same JSON body as `POST /query`. The answer arrives as [Server-Sent Events](#streaming) while it is written.
 - `GET /query`
   - Query params for compatibility:
     - `question`: your question (string, required)  
@@ -212,6 +220,7 @@ warning if it is reachable from the network without one.
     - `collection` (optional)  
     - `persist_dir` (optional): must match the server's configured Chroma directory  
     - `filters` (optional): the same filter as JSON, URL-encoded
+    - `rerank` (optional): `true` or `false`
 
 - `POST /delete`  
   - Query params: `collection` (optional), `persist_dir` (optional)  
@@ -252,6 +261,45 @@ curl -G "http://127.0.0.1:8000/query" \
 ```
 
 A filter RAGFuse can't read gets HTTP 400 with the reason; an `alpha` outside 0 to 1 gets 422.
+
+---
+
+## Streaming
+
+`ragfuse ask` prints the answer as the LLM writes it. In Python, `ask_stream()` takes the same arguments as `ask()`:
+
+```python
+for item in pipe.ask_stream("What is RAG?"):
+    if isinstance(item, str):
+        print(item, end="", flush=True)  # the next piece of the answer
+    else:
+        response = item                  # last: the same RAGResponse as ask()
+
+print([s.metadata.get("source") for s in response.sources])
+```
+
+Over the REST API, `POST /query/stream` answers with Server-Sent Events:
+
+```bash
+curl -N -X POST "http://127.0.0.1:8000/query/stream" \
+  -H "Content-Type: application/json" -d '{"question":"What is RAG?"}'
+```
+
+```
+event: text
+data: {"text": "RAG stands for "}
+
+event: text
+data: {"text": "retrieval-augmented generation [Doc 1]."}
+
+event: done
+data: {"answer": "RAG stands for retrieval-augmented generation [Doc 1].", "sources": ["docs/sample.txt"]}
+```
+
+- It works with every LLM provider, including local ones.
+- An answer that breaks off halfway is always reported: an `LLMError` in Python, exit code 1 in the CLI, and an
+  `error` event in the API.
+- If the reader stops early, RAGFuse closes the connection to the LLM too.
 
 ---
 
@@ -313,6 +361,37 @@ The REST API takes `alpha` on `POST` and `GET /query`.
 
 ---
 
+## Reranking
+
+With reranking on, RAGFuse searches for four times as many passages as you asked for. A small model on your machine
+reads each one together with the question, and the best ones go to the LLM. It works with every vector store and is
+off by default.
+
+```bash
+ragfuse ask "What is RAG?" --rerank
+```
+
+```python
+resp = pipe.ask("What is RAG?", rerank=True)
+```
+
+Set `RAGFUSE_RERANK_ENABLED=true` to turn it on for every question; `--no-rerank` or `rerank=False` skips it once.
+
+**Try it on your own questions first.** How often the first passage was a right one, with the default models:
+
+| Questions | Search only | With reranking |
+|---|---|---|
+| [SciFact](https://huggingface.co/datasets/BeIR/scifact): 300 scientific claims, 5,183 passages | 50% | 58% |
+| [NFCorpus](https://huggingface.co/datasets/BeIR/nfcorpus): 323 questions on food and health, 3,633 passages | 42% | 47% |
+| Our own sample: 24 casual questions to a shop's help pages, 24 passages | 23 of 24 | 19 of 24 |
+
+The default model, [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2), learned from
+English web searches, so it suits large collections and questions that say what they are about. It downloads once (91 MB)
+and added about a tenth of a second per question on an Apple Silicon Mac. `RAGFUSE_RERANK_MODEL` takes any other
+[sentence-transformers cross-encoder](https://huggingface.co/models?library=sentence-transformers&pipeline_tag=text-ranking).
+
+---
+
 ## Weaviate
 
 ```bash
@@ -354,6 +433,13 @@ RAGFUSE_VECTOR_STORE_WEAVIATE_URL=http://localhost:8080
 ---
 
 ## Upgrading
+
+**From 1.2 to 1.3:** run `pip install -U ragfuse-ai`, plus your extras.
+
+- Ollama models now get the same instructions as every other LLM: answer from the documents, say so when they are not
+  enough, and cite passages as `[Doc 1]`. Pass `system_prompt` to `ask()` for your own.
+- Weaviate: number fields in new collections take whole numbers and decimals. Collections you already have keep their
+  field types, so ingest into a new one if a field needs both.
 
 **From 1.1 to 1.2:** run `pip install -U ragfuse-ai`, plus your extras.
 
@@ -454,6 +540,8 @@ Common vars:
 | `RAGFUSE_VECTOR_STORE_PERSIST_DIRECTORY` | Chroma persistence folder (e.g., `./chroma_db`) |
 | `RAGFUSE_VECTOR_STORE_HYBRID_ALPHA` | Balance `--hybrid` uses: 0 = keywords, 1 = meaning (default 0.5) |
 | `RAGFUSE_EMBEDDINGS_MODEL` | HF sentence-transformer model (default `all-MiniLM-L6-v2`) |
+| `RAGFUSE_RERANK_ENABLED` | `true` turns [reranking](#reranking) on for every question (default `false`) |
+| `RAGFUSE_RERANK_MODEL` | Cross-encoder that reranks (default `cross-encoder/ms-marco-MiniLM-L6-v2`) |
 | **Pinecone** | |
 | `RAGFUSE_VECTOR_STORE_PINECONE_API_KEY` | `pcsk_...` |
 | `RAGFUSE_VECTOR_STORE_PINECONE_INDEX` | `your-index` |
@@ -479,7 +567,7 @@ API security and limits:
 |---|---|
 | `RAGFUSE_API_HOST` | Address to listen on (default `127.0.0.1`; `0.0.0.0` serves the network) |
 | `RAGFUSE_API_PORT` | Port (default `8000`) |
-| `RAGFUSE_API_AUTH_ENABLED` | Require API token on `/ingest`, `/query`, `/delete`, `/purge` |
+| `RAGFUSE_API_AUTH_ENABLED` | Require API token on `/ingest`, `/query`, `/query/stream`, `/delete`, `/purge` |
 | `RAGFUSE_API_AUTH_TOKEN` | Shared API token for `Authorization` or `X-API-Key` |
 | `RAGFUSE_API_RATE_LIMIT_ENABLED` | Enable in-process rate limiting |
 | `RAGFUSE_API_TRUST_PROXY_HEADERS` | Use `X-Forwarded-For` for rate limiting. Enable only behind a reverse proxy that sets it |
@@ -500,6 +588,9 @@ vector_store:
   provider: chroma
   collection: demo-v1
   persist_directory: ./chroma_db
+
+rerank:
+  enabled: false
 
 llm:
   provider: openai
@@ -549,11 +640,14 @@ To report a vulnerability, see [SECURITY.md](https://github.com/github-AmanSingh
     hf_local_llm.py          # Local Hugging Face (transformers) provider
   providers/
     registry.py              # Creates providers from config
+  rerankers/
+    huggingface.py           # Local cross-encoder that reorders passages
   retrievers/
     chroma.py                # Chroma vector store adapter
     pinecone_store.py        # Pinecone vector store adapter
     weaviate_store.py        # Weaviate vector store adapter
     qdrant_store.py          # Qdrant vector store adapter
+    pgvector_store.py        # PostgreSQL (pgvector) adapter
   utils/
     processors.py            # Text, PDF, DOCX and image processors
     ocr.py                   # OCR for scanned pages and images (Docling)
@@ -579,8 +673,7 @@ docs/
 
 ## Roadmap
 
-- **1.3.0:** reranking for sharper answers, and answers that stream as they are written.
-- **Later:** Mistral and Cohere as LLMs, more file types, and letting Chroma embed directly instead of embedding twice.
+- **Next:** Mistral and Cohere as LLMs, more file types, and letting Chroma embed directly instead of embedding twice.
 
 Ideas and votes are welcome in [Discussions](https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8).
 
