@@ -288,7 +288,7 @@ footer ul{list-style:none;padding:0;display:grid;gap:8px}
         <div class="box"><h3>Embeddings</h3><p>Hugging Face models, on your machine</p></div><span class="to" aria-hidden="true"></span>
         <div class="box set"><h3>Vector database</h3><p>Chroma<br>Pinecone<br>Weaviate<br>Qdrant<br>PostgreSQL</p><code>RAGFUSE_VECTOR_STORE_<wbr>PROVIDER</code></div><span class="to" aria-hidden="true"></span>
         <div class="box set"><h3>LLM</h3><p>OpenAI<br>Claude<br>Gemini<br>Ollama<br>LM Studio<br>Local Hugging Face</p><code>RAGFUSE_LLM_PROVIDER</code></div><span class="to" aria-hidden="true"></span>
-        <div class="box"><h3>You get</h3><p>An answer and the passages it came from</p></div>
+        <div class="box"><h3>You get</h3><p>An answer as it is written, and the passages it came from</p></div>
       </div>
       <p class="ways">Use it from the command line (<code class="ic">ragfuse</code>), from Python (<code class="ic">RAGPipeline</code>) or as a REST API (<code class="ic">ragfuse serve</code>).</p>
     </section>
@@ -406,26 +406,27 @@ RAGFUSE_LLM_MODEL=qwen2.5:7b-instruct</pre><button class="copy" type="button" da
       <p class="sub">Small on purpose, finished properly. Have a view on the order? Say so in the <a href="https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8">ideas thread</a>.</p>
       <div class="road">
         <div>
-          <h3>Shipped<span class="when">1.2.0, 22 December 2026</span></h3>
+          <h3>Shipped<span class="when">1.3.0, 24 December 2026</span></h3>
+          <ul>
+            <li>Answers you can read while they are written, with every LLM</li>
+            <li>Optional reranking with a small local model</li>
+            <li>Ollama answers from your documents, like every other LLM <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/19">#19</a></li>
+            <li>Weaviate number fields take whole numbers and decimals <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/18">#18</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Before that<span class="when">1.2 and 1.1, December 2026</span></h3>
           <ul>
             <li>PostgreSQL with pgvector <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/9">#9</a></li>
             <li>Ingest an edited file again and its old passages go <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/13">#13</a></li>
             <li>Hybrid search on PostgreSQL as well as Weaviate</li>
-            <li>Weaviate filters that match the other databases <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/10">#10</a> <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/11">#11</a></li>
-            <li>Long Claude answers, and Claude through a gateway <a href="https://github.com/github-AmanSinghRajput/RAGFuse/issues/14">#14</a></li>
-            <li>Other websites can't use a server on your machine</li>
-            <li>In 1.1.0: Claude, Gemini, Qdrant, OCR for scanned pages, one filter language</li>
+            <li>Claude, Gemini and Qdrant</li>
+            <li>OCR for scanned pages and images</li>
+            <li>One filter language for every database</li>
           </ul>
         </div>
         <div>
-          <h3>Next release<span class="when">1.3.0, planned</span></h3>
-          <ul>
-            <li>Reranking for sharper answers</li>
-            <li>Answers that stream as they are written</li>
-          </ul>
-        </div>
-        <div>
-          <h3>Later<span class="when">Open for ideas</span></h3>
+          <h3>Next<span class="when">Open for ideas</span></h3>
           <ul>
             <li>Mistral and Cohere</li>
             <li>More file types</li>
