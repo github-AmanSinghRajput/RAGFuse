@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from .config import RAGConfig
 from .filters import FilterError, normalize
-from .models import ConfigurationError, DocumentProcessingError, VectorStoreError
+from .models import ConfigurationError, DocumentProcessingError, RAGFuseError, VectorStoreError
 from .pipeline import RAGPipeline
 
 app = typer.Typer(
@@ -137,6 +137,11 @@ def ask(
         max=1.0,
         help="Hybrid balance, 0 = keywords only, 1 = meaning only. Turns hybrid search on. Weaviate and pgvector.",
     ),
+    rerank: Optional[bool] = typer.Option(
+        None,
+        "--rerank/--no-rerank",
+        help="Search wider, then keep the passages that answer best, judged by a local model (91 MB, downloads once). Default: RAGFUSE_RERANK_ENABLED.",
+    ),
     filter_kv: List[str] = typer.Option(None, "--filter", help="Metadata filter: key=value (repeatable)"),
     filter_json: Optional[str] = typer.Option(None, "--filter-json", help='Metadata filter as JSON, e.g. \'{"source":"docs/sample.txt"}\''),
 ):
@@ -163,9 +168,18 @@ def ask(
 
     cfg = build_config(config, collection, persist_dir)
     with _open_pipeline(cfg) as pipe:
-        resp = pipe.ask(question, k=k, hybrid=hybrid, alpha=alpha, filters=where)
-    typer.echo("\nAnswer:\n" + resp.answer + "\n")
-    typer.echo("Sources:")
+        try:
+            answer = pipe.ask_stream(question, k=k, hybrid=hybrid, alpha=alpha, filters=where, rerank=rerank)
+            typer.echo("\nAnswer:")
+            for item in answer:
+                if isinstance(item, str):
+                    typer.echo(item, nl=False)
+                else:
+                    resp = item  # the full response comes last
+        except RAGFuseError as exc:
+            typer.echo(f"\n{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+    typer.echo("\n\nSources:")
     for i, s in enumerate(resp.sources, 1):
         src = (s.metadata or {}).get("source")
         typer.echo(f"  [{i}] {src}")

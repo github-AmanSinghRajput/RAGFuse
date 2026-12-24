@@ -87,6 +87,7 @@ def _load_server_module():
 
     responses_mod = types.ModuleType("fastapi.responses")
     responses_mod.JSONResponse = _FakeJSONResponse
+    responses_mod.StreamingResponse = object
 
     pipeline_mod = types.ModuleType("ragfuse.pipeline")
 
@@ -142,7 +143,7 @@ def test_query_post_applies_overrides_and_filters(monkeypatch):
         def __exit__(self, *exc):
             captured["closed"] = True
 
-        def ask(self, question, k=None, hybrid=False, alpha=None, filters=None):
+        def ask(self, question, k=None, hybrid=False, alpha=None, filters=None, rerank=None):
             captured["ask"] = {
                 "question": question,
                 "k": k,

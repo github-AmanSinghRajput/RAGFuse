@@ -18,11 +18,11 @@ class _FakePipeline:
     def __exit__(self, *exc):
         _FakePipeline.calls.append(("closed",))
 
-    def ask(self, question, **kwargs):
-        from ragfuse.models import RAGResponse
+    def ask_stream(self, question, **kwargs):
+        from ragfuse.models import Document, RAGResponse
 
         _FakePipeline.calls.append(("ask", question, kwargs))
-        return RAGResponse(answer="ok", sources=[])
+        return iter(["It is", " ok.", RAGResponse(answer="It is ok.", sources=[Document("d", {"source": "a.txt"})])])
 
     def delete_by_ids(self, ids):
         _FakePipeline.calls.append(("delete", ids))
@@ -101,6 +101,44 @@ def test_hybrid_flag_alone_passes_no_alpha():
     assert result.exit_code == 0, _all_output(result)
     _, _, kwargs = _FakePipeline.calls[0]
     assert kwargs["hybrid"] is True and kwargs["alpha"] is None
+
+
+@pytest.mark.parametrize("flags, expected", [([], None), (["--rerank"], True), (["--no-rerank"], False)])
+def test_rerank_flag_overrides_the_setting_only_when_given(flags, expected):
+    result = CliRunner().invoke(cli.app, ["ask", "q", *flags])
+
+    assert result.exit_code == 0, _all_output(result)
+    assert _FakePipeline.calls[0][2]["rerank"] is expected
+
+
+def test_the_answer_prints_as_it_arrives_and_reads_like_before(monkeypatch):
+    printed = []
+    echo = cli.typer.echo
+    monkeypatch.setattr(cli.typer, "echo", lambda message="", **kw: printed.append(message) or echo(message, **kw))
+
+    result = CliRunner().invoke(cli.app, ["ask", "q"])
+
+    assert result.output == "\nAnswer:\nIt is ok.\n\nSources:\n  [1] a.txt\n"
+    assert "It is" in printed and " ok." in printed
+
+
+@pytest.mark.parametrize("after", [0, 1])
+def test_an_llm_error_is_a_message_not_a_traceback(monkeypatch, after):
+    from ragfuse.models import LLMError
+
+    def ask_stream(self, question, **kwargs):
+        yield from ["It is"][:after]
+        raise LLMError("the key was refused")
+
+    monkeypatch.setattr(_FakePipeline, "ask_stream", ask_stream)
+
+    result = CliRunner().invoke(cli.app, ["ask", "q"])
+
+    assert result.exit_code == 1
+    assert "the key was refused" in _all_output(result)
+    assert isinstance(result.exception, SystemExit)
+    assert "Sources" not in result.output
+    assert _FakePipeline.calls == [("closed",)]
 
 
 @pytest.mark.parametrize("value", ["2", "-0.5"])

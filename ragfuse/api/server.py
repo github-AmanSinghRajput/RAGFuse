@@ -1,7 +1,8 @@
 from fastapi import FastAPI, UploadFile, Form, Query, File, HTTPException, Header, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
-from typing import Any, Dict, List, Optional, Tuple
+from contextlib import closing
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 import hmac
 import ipaddress
 import json
@@ -15,7 +16,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from ..pipeline import RAGPipeline
 from ..filters import FilterError, normalize
-from ..models import CollectionNameError
+from ..models import CollectionNameError, RAGResponse
 from ..utils.ocr import IMAGE_SUFFIXES, ocr_available
 from .. import __version__
 
@@ -42,6 +43,10 @@ _MAX_TOP_K = 50
 # class names (and Weaviate GraphQL), so only a safe subset is accepted.
 _COLLECTION_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}")
 _UPLOAD_CHUNK_SIZE = 1024 * 1024
+_RERANK_HELP = (
+    "Search wider, then keep the passages that answer best, judged by a model on the server. "
+    "Default: the server's RAGFUSE_RERANK_ENABLED."
+)
 _FILE_SIGNATURES: Dict[str, bytes] = {
     ".pdf": b"%PDF",
     ".docx": b"PK",
@@ -346,6 +351,21 @@ class QueryRequest(BaseModel):
     hybrid: bool = Field(False, description="Hybrid search (keywords + meaning) at the default balance. Weaviate and pgvector; other stores ignore it.")
     alpha: Optional[float] = Field(None, ge=0.0, le=1.0, description="Hybrid balance, 0 = keywords only, 1 = meaning only. Giving it turns hybrid search on. Weaviate and pgvector; other stores ignore it.")
     filters: Optional[Dict[str, Any]] = None
+    rerank: Optional[bool] = Field(None, description=_RERANK_HELP)
+
+
+def _checked_filter(filters: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    try:
+        return normalize(filters)
+    except FilterError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid filter: {exc}") from exc
+
+
+def _answer_body(resp: RAGResponse) -> Dict[str, Any]:
+    return {
+        "answer": resp.answer,
+        "sources": [s.metadata.get("source") for s in resp.sources],
+    }
 
 
 def _run_query(
@@ -356,17 +376,49 @@ def _run_query(
     hybrid: bool,
     alpha: Optional[float],
     filters: Optional[Dict[str, Any]],
+    rerank: Optional[bool],
 ) -> Dict[str, Any]:
-    try:
-        where = normalize(filters)
-    except FilterError as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid filter: {exc}") from exc
+    where = _checked_filter(filters)
     with RAGPipeline(cfg) as pipe:
-        resp = pipe.ask(question, k=top_k, hybrid=hybrid, alpha=alpha, filters=where)
-    return {
-        "answer": resp.answer,
-        "sources": [s.metadata.get("source") for s in resp.sources],
-    }
+        resp = pipe.ask(question, k=top_k, hybrid=hybrid, alpha=alpha, filters=where, rerank=rerank)
+    return _answer_body(resp)
+
+
+def _event(name: str, data: Dict[str, Any]) -> str:
+    """One Server-Sent Event. JSON keeps line breaks in the text from ending it early."""
+    return f"event: {name}\ndata: {json.dumps(data)}\n\n"
+
+
+class _EventStream(StreamingResponse):
+    """Closes its events when the response ends. If the client left halfway, that stops the LLM."""
+
+    def __init__(self, events: Any) -> None:
+        # The second header asks nginx not to hold the events back.
+        headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+        super().__init__(events, media_type="text/event-stream", headers=headers)
+        self._events = events
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._events.close()
+
+
+def _answer_events(items: Iterator[Any], **log: Any) -> Iterator[str]:
+    """The items of `ask_stream` as events. The status was sent already, so an error is an event too."""
+    with closing(items):
+        try:
+            for item in items:
+                if isinstance(item, str):
+                    yield _event("text", {"text": item})
+                else:
+                    body = _answer_body(item)
+                    _log_event("info", "query_completed", sources=len(body["sources"]), **log)
+                    yield _event("done", body)
+        except Exception as exc:
+            _log_event("error", "query_failed", error=f"{type(exc).__name__}: {exc}", **log)
+            yield _event("error", {"detail": "The answer stopped because of an error on the server."})
 
 
 @app.get("/health", summary="Health check")
@@ -440,6 +492,7 @@ async def query_docs_get(
     hybrid: bool = Query(False, description="Hybrid search (keywords + meaning) at the default balance. Weaviate and pgvector; other stores ignore it."),
     alpha: Optional[float] = Query(None, ge=0.0, le=1.0, description="Hybrid balance, 0 = keywords only, 1 = meaning only. Giving it turns hybrid search on. Weaviate and pgvector; other stores ignore it."),
     filters: Optional[str] = Query(None, description='JSON metadata filter, e.g. {"source": "docs/sample.txt"}'),
+    rerank: Optional[bool] = Query(None, description=_RERANK_HELP),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ):
@@ -458,6 +511,7 @@ async def query_docs_get(
         hybrid=hybrid,
         alpha=alpha,
         filters=_parse_filter_json(filters),
+        rerank=rerank,
     )
     _log_event(
         "info",
@@ -495,6 +549,7 @@ async def query_docs_post(
         hybrid=req.hybrid,
         alpha=req.alpha,
         filters=req.filters,
+        rerank=req.rerank,
     )
     _log_event(
         "info",
@@ -508,6 +563,49 @@ async def query_docs_post(
         sources=len(out["sources"]),
     )
     return out
+
+
+@app.post(
+    "/query/stream",
+    summary="Query the knowledge base and read the answer as it is written",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def query_docs_stream(
+    req: QueryRequest,
+    request: Request,
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
+):
+    """
+    Server-Sent Events: `text` events with `{"text": "..."}` as the answer is written, then
+    one `done` event with the same body as `/query`. If something fails after the answer
+    began, an `error` event with `{"detail": "..."}` ends the stream instead.
+    """
+    cfg, client_id = _prepare_request(
+        endpoint="/query/stream",
+        request=request,
+        authorization=authorization,
+        x_api_key=x_api_key,
+        collection=req.collection,
+        persist_dir=req.persist_dir,
+    )
+    where = _checked_filter(req.filters)
+    # The search runs in ask_stream(), so the store can close before the answer is written.
+    with RAGPipeline(cfg) as pipe:
+        items = pipe.ask_stream(
+            req.question, k=req.top_k, hybrid=req.hybrid, alpha=req.alpha, filters=where, rerank=req.rerank
+        )
+    events = _answer_events(
+        items,
+        endpoint="/query/stream",
+        client_id=client_id,
+        collection=cfg.vector_store.collection,
+        top_k=req.top_k,
+        hybrid=req.hybrid or req.alpha is not None,
+        alpha=req.alpha,
+    )
+    return _EventStream(events)
 
 
 @app.post("/delete")

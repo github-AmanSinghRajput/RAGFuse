@@ -25,7 +25,7 @@ class _FakePipeline:
     def __exit__(self, *exc):
         _FakePipeline.closed += 1
 
-    def ask(self, question, k=None, hybrid=False, alpha=None, filters=None):
+    def ask(self, question, k=None, hybrid=False, alpha=None, filters=None, rerank=None):
         _FakePipeline.asked.append({"hybrid": hybrid, "alpha": alpha})
         return RAGResponse(answer="ok", sources=[Document("chunk", {"source": "a.txt"})])
 
