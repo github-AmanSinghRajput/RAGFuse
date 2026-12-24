@@ -191,3 +191,68 @@ def test_hf_local_stops_writing_when_the_reader_leaves():
     stream.close()
 
     assert stopped.is_set()
+
+
+# ---- the model's own chat format ------------------------------------------------
+
+class _ChatTokenizer(_WordTokenizer):
+    chat_template = "the model's own"
+    takes_system = True
+
+    def apply_chat_template(self, messages, tokenize=True, add_generation_prompt=False):
+        if not self.takes_system and messages[0]["role"] == "system":
+            raise ValueError("System role not supported")  # as Gemma's template does
+        return " ".join(m["content"] for m in messages)
+
+
+def _asked_of_a_chat_model(way, tokenizer, **options):
+    """What the model was given: the prompt, and the generation options."""
+    asked = {}
+
+    def generate(prompt, streamer=None, stopping_criteria=None, **kw):
+        asked.update(kw, prompt=prompt)
+        if streamer:
+            _write(streamer, 9)
+            _write(streamer, 1)
+            streamer.end()
+        return [{"generated_text": "The"}]
+
+    llm = _streaming_llm(generate)
+    llm.tokenizer = tokenizer
+    docs = [Document("Small doc", {"source": "a.txt"})]
+    if way == "whole":
+        final = llm.generate_response("Which doc?", docs, **options)
+    else:
+        *_, final = llm.stream_response("Which doc?", docs, **options)
+    assert final.text == "The" and final.tokens_used > 0
+    return asked
+
+
+@pytest.mark.parametrize("way", ["whole", "streamed"])
+def test_hf_local_uses_the_models_chat_format(way):
+    asked = _asked_of_a_chat_model(way, _ChatTokenizer(), system_prompt="Be brief.")
+
+    system, user = asked["prompt"]
+    assert system == {"role": "system", "content": "Be brief."}
+    assert user["role"] == "user"
+    assert "[Doc 1 — a.txt]\nSmall doc" in user["content"] and "Which doc?" in user["content"]
+    # The model's own generation settings know how much repetition it needs held back.
+    assert "repetition_penalty" not in asked
+
+
+@pytest.mark.parametrize("way", ["whole", "streamed"])
+def test_hf_local_chat_format_without_a_system_role(way):
+    tokenizer = _ChatTokenizer()
+    tokenizer.takes_system = False
+
+    asked = _asked_of_a_chat_model(way, tokenizer, system_prompt="Be brief.")
+
+    [user] = asked["prompt"]
+    assert user["role"] == "user"
+    assert user["content"].startswith("Be brief.") and "Small doc" in user["content"]
+
+
+def test_hf_local_model_without_a_chat_format_gets_plain_text():
+    asked = _asked_of_a_chat_model("whole", _WordTokenizer(), system_prompt="Be brief.")
+
+    assert asked["prompt"].startswith("Be brief.") and asked["prompt"].endswith("Question: Which doc?\nAnswer:")

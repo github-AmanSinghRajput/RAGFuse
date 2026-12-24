@@ -5,6 +5,9 @@ from typing import Any, Dict, Iterator, List, Optional, Union
 
 from ..interfaces import LLMProvider
 from ..models import Document, LLMResponse, LLMError
+from .prompting import DEFAULT_SYSTEM_PROMPT, context_message
+
+Prompt = Union[str, List[Dict[str, str]]]  # plain text, or chat messages
 
 def _lazy_imports():
     try:
@@ -57,7 +60,7 @@ def _resolve_dtype(user_dtype: Optional[str]):
 class HFLocalLLM(LLMProvider):
     """
     Local Hugging Face LLM using `transformers` pipeline.
-    The prompt is the question plus a compact context block.
+    The model gets the same prompt as the API LLMs, in its own chat format if it has one.
     """
 
     def __init__(
@@ -99,27 +102,25 @@ class HFLocalLLM(LLMProvider):
     def name(self) -> str:
         return f"hf_local::{self.model_name}"
 
-    @staticmethod
-    def _prompt(query: str, context_documents: List[Document], system_prompt: Optional[str]) -> str:
-        ctx_parts: List[str] = []
-        for i, d in enumerate(context_documents, 1):
-            src = d.metadata.get("source") if d.metadata else None
-            header = f"[Doc {i}{f' — {src}' if src else ''}]"
-            ctx_parts.append(f"{header}\n{d.content}")
-        context_block = "\n\n".join(ctx_parts).strip()
-        if not context_block:
-            context_block = "No relevant context found."
+    def _prompt(self, query: str, context_documents: List[Document], system_prompt: Optional[str]) -> Prompt:
+        """Chat messages for a model with a chat format, plain text for one without.
 
-        sys = system_prompt or (
-            "You are a helpful assistant that answers using only the provided context. "
-            "If context is insufficient, say you don't have enough information. "
-            "Cite sources briefly like [Doc 1], [Doc 2]."
-        )
-
-        return f"{sys}\n\nContext:\n{context_block}\n\nQuestion: {query}\nAnswer:"
+        A chat model given plain text doesn't know its turn has ended, and writes on
+        until it reaches the length limit.
+        """
+        system = system_prompt or DEFAULT_SYSTEM_PROMPT
+        user = context_message(query, context_documents)
+        if not getattr(self.tokenizer, "chat_template", None):
+            return f"{system}\n\n{user}\nAnswer:"
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        try:
+            self.tokenizer.apply_chat_template(messages, tokenize=False)
+        except Exception:  # some formats, such as Gemma's, have no system role
+            messages = [{"role": "user", "content": f"{system}\n\n{user}"}]
+        return messages
 
     def _generate(
-        self, prompt: str, temperature: Optional[float], max_tokens: Optional[int], **options: Any
+        self, prompt: Prompt, temperature: Optional[float], max_tokens: Optional[int], **options: Any
     ) -> List[Dict[str, Any]]:
         temp = self.temperature if temperature is None else float(temperature)
         return self._pipe(
@@ -129,7 +130,6 @@ class HFLocalLLM(LLMProvider):
             do_sample=temp > 0,
             top_p=0.95,
             top_k=50,
-            repetition_penalty=1.0,
             pad_token_id=self.tokenizer.pad_token_id or self.tokenizer.eos_token_id,
             return_full_text=False,
             **options,
@@ -192,9 +192,11 @@ class HFLocalLLM(LLMProvider):
             raise LLMError(f"Local generation failed: {failure[0]}") from failure[0]
         yield self._to_response(prompt, "".join(pieces))
 
-    def _to_response(self, prompt: str, gen: str) -> LLMResponse:
+    def _to_response(self, prompt: Prompt, gen: str) -> LLMResponse:
         # Approx token count
         try:
+            if not isinstance(prompt, str):
+                prompt = self.tokenizer.apply_chat_template(prompt, tokenize=False, add_generation_prompt=True)
             used = len(self.tokenizer.encode(prompt, add_special_tokens=False)) + \
                    len(self.tokenizer.encode(gen, add_special_tokens=False))
         except Exception:
