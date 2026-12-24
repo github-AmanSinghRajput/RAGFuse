@@ -429,7 +429,7 @@ async def health() -> Dict[str, str]:
 @app.post("/ingest", summary="Ingest documents into the knowledge base")
 async def ingest_files(
     request: Request,
-    files: List[UploadFile] = File(..., description="One or more .txt, .pdf or .docx files"),
+    files: List[UploadFile] = File(..., description="One or more .txt, .pdf or .docx files, plus .png and .jpg if this server allows images"),
     collection: Optional[str] = Form(None, description="Optional collection/namespace name."),
     persist_dir: Optional[str] = Form(None, description="Must match the server's configured Chroma directory."),
     authorization: Optional[str] = Header(None, alias="Authorization"),

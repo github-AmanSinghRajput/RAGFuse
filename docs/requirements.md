@@ -2,9 +2,11 @@
 
 ## Introduction
 
-RAGFuse is an open-source Python library that enables developers and companies to quickly build AI-powered question-answering systems over their own documents. The library provides a plug-and-play solution that combines Hugging Face embeddings, vector databases, and LangChain pipelines to create ChatGPT-like experiences using proprietary data sources.
+RAGFuse is OCR, search and AI answers in one open-source Python toolkit. It reads documents, scans and images, finds the passages that matter, and writes answers that name their source.
 
-The core value proposition is reducing the complexity and development time required to implement Retrieval-Augmented Generation (RAG) systems from weeks to minutes, allowing organizations to focus on their business logic rather than infrastructure setup.
+Every part is a setting: the vector database, the LLM, and whether anything leaves the machine. Teams spend their time on their own product instead of wiring a document reader, a search index and a model together.
+
+This document lists the original requirements. For what each release added, see the [changelog](../CHANGELOG.md).
 
 ## Requirements
 

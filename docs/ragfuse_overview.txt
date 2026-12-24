@@ -1,3 +1,5 @@
-RAGFuse is an open‑source, vendor‑agnostic RAG toolkit. It lets you plug any embedding model, any vector store (Chroma, Pinecone, Weaviate…), and any LLM (OpenAI, Anthropic, Gemini, local HF/Ollama) using a clean, production‑ready API. 
-Core pieces: document processors, embedding providers, vector stores, and LLM providers wired by a simple RAGPipeline. 
-It supports CLI and FastAPI endpoints to ingest files and ask questions over your knowledge base.
+RAGFuse is OCR, search and AI answers in one open-source Python toolkit.
+It reads PDF, Word and text files, and with the ocr extra scanned PDFs, PNG and JPEG images, keeping headings and tables.
+It searches them by meaning on Chroma, Pinecone, Weaviate, Qdrant or PostgreSQL (pgvector), adds keywords on PostgreSQL and Weaviate, filters, and can rerank the results with a small local model.
+It writes answers that name their sources with OpenAI, Claude, Gemini, Ollama, LM Studio or a local Hugging Face model, and streams them as they are written.
+Use it from the command line, from Python or as a REST API, in the cloud or fully offline.

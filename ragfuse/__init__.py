@@ -1,8 +1,8 @@
 """
-RAGFuse - A modular RAG (Retrieval-Augmented Generation) framework.
+RAGFuse: OCR, search and AI answers in one Python toolkit.
 """
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 __author__ = "Aman Singh Rajput"
 __email__ = "rajput.aman900@gmail.com"
 

@@ -2,12 +2,12 @@
 
 ## Overview
 
-RAGFuse is designed as a modular, extensible Python library that abstracts the complexity of building Retrieval-Augmented Generation (RAG) systems. The architecture follows a layered approach with clear separation of concerns, enabling users to either use high-level APIs for quick implementation or access lower-level components for customization.
+RAGFuse is OCR, search and AI answers in one Python toolkit. Each layer has one job and can be swapped, so you can use the high-level pipeline as it is or replace a single part.
 
-The system is built around three core concepts:
-1. **Document Processing Pipeline**: Converts various document formats into searchable embeddings
-2. **Vector Storage Layer**: Provides unified interface across multiple vector database backends
-3. **Retrieval-Generation Chain**: Combines semantic search with language model generation
+The system is built around three steps:
+1. **Read**: turn files, scans and images into text, with headings and tables kept
+2. **Search**: store that text in any supported vector database, and find passages by meaning, keywords and filters, with optional reranking
+3. **Answer**: have the chosen LLM write an answer from those passages and return it with its sources
 
 ## Architecture
 
@@ -16,6 +16,8 @@ The system is built around three core concepts:
 ```mermaid
 graph TB
     A[Documents] --> B[Document Processor]
+    S[Scans and images] --> O[OCR]
+    O --> B
     B --> C[Embedding Generator]
     C --> D[Vector Database]
     E[User Query] --> F[RAG Pipeline]
@@ -25,6 +27,7 @@ graph TB
     H --> I[Response with Sources]
     
     subgraph "RAGFuse Core"
+        O
         B
         C
         F
@@ -36,9 +39,13 @@ graph TB
         D1[ChromaDB]
         D2[Pinecone]
         D3[Weaviate]
+        D4[Qdrant]
+        D5[PostgreSQL pgvector]
         D --> D1
         D --> D2
         D --> D3
+        D --> D4
+        D --> D5
     end
     
     subgraph "Interfaces"
@@ -68,10 +75,13 @@ graph LR
     C --> C1[ChromaStore]
     C --> C2[PineconeStore]
     C --> C3[WeaviateStore]
+    C --> C4[QdrantStore]
+    C --> C5[PgVectorStore]
     
     D --> D1[PDFProcessor]
     D --> D2[TextProcessor]
     D --> D3[DocxProcessor]
+    D --> D4[ImageProcessor]
     
     E --> E1[OpenAI (incl. LM Studio)]
     E --> E2[Ollama (native)]

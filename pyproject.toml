@@ -1,7 +1,7 @@
 [project]
 name = "ragfuse-ai"
-version = "1.3.0"
-description = "Ask questions about your own documents and get answers with their sources. Swap the vector database (Chroma, Pinecone, Weaviate, Qdrant, PostgreSQL with pgvector) or the LLM (OpenAI, Claude, Gemini, Ollama, LM Studio, local Hugging Face) in one setting."
+version = "1.3.1"
+description = "OCR, search and AI answers in one Python toolkit. Reads scans, photos, PDFs and Word files, searches by meaning and keyword, reranks, and streams answers with their sources. Works with Chroma, Pinecone, Weaviate, Qdrant, PostgreSQL, OpenAI, Claude, Gemini, Ollama, LM Studio and Hugging Face, in the cloud or fully offline."
 authors = [
     { name = "Aman Singh Rajput", email = "rajput.aman900@gmail.com" }
 ]
@@ -11,6 +11,14 @@ readme = "README.md"
 requires-python = ">=3.11.5,<4.0"
 license = { text = "MIT" }
 keywords = [
+    "ocr",
+    "document-ai",
+    "pdf",
+    "semantic-search",
+    "hybrid-search",
+    "reranking",
+    "question-answering",
+    "local-llm",
     "rag",
     "retrieval-augmented-generation",
     "llm",
@@ -27,7 +35,6 @@ keywords = [
     "openai",
     "anthropic",
     "gemini",
-    "ocr",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -40,7 +47,10 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Framework :: FastAPI",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Text Processing :: Indexing",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 # Lower bounds sit at or above the release that fixed every published

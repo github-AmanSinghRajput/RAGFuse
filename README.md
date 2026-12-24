@@ -5,13 +5,18 @@
 [![CI](https://github.com/github-AmanSinghRajput/RAGFuse/actions/workflows/ci.yml/badge.svg)](https://github.com/github-AmanSinghRajput/RAGFuse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/LICENSE)
 
-Ask questions about your own documents and get answers with the passages they came from.
-RAGFuse is a Python toolkit for retrieval-augmented generation (RAG). The vector database and the LLM
-are settings, from hosted APIs to models that run entirely on your machine, so switching one never means
-rewriting your code.
+**OCR, search and AI answers in one Python toolkit.**
+
+RAGFuse reads your files, scans and photos included, finds the passages that matter, and writes answers that
+name their source. Every part is a setting: five vector databases and six LLM options, from hosted APIs to
+models that run entirely on your machine.
+
+![A scanned service record on the left, and the table RAGFuse read from it on the right](https://raw.githubusercontent.com/github-AmanSinghRajput/RAGFuse/main/docs/assets/scan-to-text.png)
 
 ```bash
-pip install ragfuse-ai
+pip install "ragfuse-ai[ocr]"        # or plain ragfuse-ai if you have no scans or images
+ragfuse ingest boiler-scan.pdf receipt.jpg handbook.docx
+ragfuse ask "How long is the fan guaranteed?"
 ```
 
 **Website:** [github-amansinghrajput.github.io/RAGFuse](https://github-amansinghrajput.github.io/RAGFuse/)  
@@ -20,19 +25,30 @@ pip install ragfuse-ai
 
 ---
 
-## Features
+## What it does
 
-- **Pluggable providers**: Hugging Face embeddings; Chroma, Pinecone, Weaviate, Qdrant and PostgreSQL (pgvector) vector stores; OpenAI, Claude (Anthropic), Gemini (Google), LM Studio, Ollama and local Hugging Face LLMs, plus hosted OpenAI-compatible APIs through a base URL.
-- **Answers with sources**: every answer comes back with the chunks it was built from, including the file name and page.
-- **One filter language**: the same metadata filter works on every vector store ([Filtering](#filtering)).
-- **Hybrid search**: blend keyword and meaning search on PostgreSQL and Weaviate with one `alpha` dial ([Hybrid search](#hybrid-search)).
-- **Streaming answers**: read the answer while the LLM writes it, in the terminal, in Python and over the REST API ([Streaming](#streaming)).
-- **Reranking**: a small local model can reorder what the search found, so the passages that answer the question come first ([Reranking](#reranking)).
-- **Scanned PDFs and images**: the optional `ocr` extra reads pages without a text layer, and PNG and JPEG files, with Docling ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
-- **Simple pipeline**: `RAGPipeline.add_documents()`, then `RAGPipeline.ask()`.
-- **CLI and REST API**: ingest and query from the terminal, or through `/ingest` and `/query`.
-- **Config-first**: environment variables, YAML or Python overrides choose the providers.
-- **Local or cloud**: run a local model on CPU, CUDA or Apple Silicon (Hugging Face, Ollama, LM Studio), or call an API LLM. A model on one machine can serve another over your LAN.
+**Reads your files**
+- PDF, Word and text files, plus scanned PDFs, PNG and JPEG with the `ocr` extra.
+- OCR runs on your machine and keeps headings, tables and reading order. It installs with pip and downloads its models once, about 1 GB ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
+- Ingest an edited file again and its old passages are replaced.
+
+**Finds the right passage**
+- Search by meaning on every database, and blend in keywords on PostgreSQL and Weaviate with one dial ([Hybrid search](#hybrid-search)).
+- One filter language that works the same on every database ([Filtering](#filtering)).
+- Optional reranking with a small local model ([Reranking](#reranking)).
+
+**Answers with sources**
+- Every answer comes with the passages it was built from and the files they are in.
+- Read the answer while it is written, in the terminal, in Python and over the REST API ([Streaming](#streaming)).
+
+**Fits what you already run**
+- Databases: Chroma, Pinecone, Weaviate, Qdrant and PostgreSQL (pgvector).
+- LLMs: OpenAI, Claude, Gemini, Ollama, LM Studio and local Hugging Face models, plus any OpenAI-compatible API.
+- Switch with an environment variable, YAML or Python. Your code stays the same.
+- Use it from the command line, from Python, or as a REST API with a token, rate limits and upload checks.
+- Run it in the cloud, across your own network, or fully offline.
+
+In short, it is retrieval-augmented generation (RAG) with the reading step included.
 
 ---
 
@@ -82,6 +98,10 @@ TOKENIZERS_PARALLELISM=false
 ```bash
 # Ingest a file into the default collection
 ragfuse ingest docs/sample.txt
+
+# Scanned PDFs and images work the same way with the ocr extra
+ragfuse ingest contract-scan.pdf receipt.jpg
+
 # Edited the file? Ingest it again: new passages are added, and ones no longer in it are removed.
 
 # Or specify collection / persist-dir (recommended to isolate runs)
@@ -306,7 +326,7 @@ data: {"answer": "RAG stands for retrieval-augmented generation [Doc 1].", "sour
 ## Filtering
 
 Restrict retrieval by metadata: the file a chunk came from (`source`), its position (`chunk_index`),
-its PDF page, or any simple field you attach. The same filter works on every vector store.
+or any simple field you attach. The same filter works on every vector store.
 
 | Operator | Meaning | Example |
 |---|---|---|

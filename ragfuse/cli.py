@@ -15,7 +15,7 @@ from .models import ConfigurationError, DocumentProcessingError, RAGFuseError, V
 from .pipeline import RAGPipeline
 
 app = typer.Typer(
-    help="RAGFuse CLI — ingest docs and ask questions over them.",
+    help="RAGFuse: read documents and scans, search them, and get answers with their sources.",
     # Local variables hold API keys and database passwords; never print them in a traceback.
     pretty_exceptions_show_locals=False,
 )

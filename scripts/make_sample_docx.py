@@ -3,7 +3,7 @@ from docx import Document
 doc = Document()
 doc.add_heading("RAGFuse – Sample DOCX", level=1)
 doc.add_paragraph(
-    "RAGFuse is a modular toolkit for Retrieval-Augmented Generation (RAG). "
+    "RAGFuse is OCR, search and AI answers in one Python toolkit. "
     "It supports multiple vector stores (Chroma, Pinecone, Weaviate) and LLM providers. "
     "This file is just a quick sample used for ingestion tests."
 )

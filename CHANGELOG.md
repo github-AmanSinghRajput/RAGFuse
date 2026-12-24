@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented here.
 
+## [1.3.1] - 2026-12-24
+
+### Fixed
+- Local Hugging Face models: a chat model was given plain text instead of its own chat format, so it kept writing until it reached the length limit ([#21](https://github.com/github-AmanSinghRajput/RAGFuse/issues/21)). It now gets its own format and the same prompt as the other LLMs, and stops when the answer is done. RAGFuse also no longer overrides the model's own repetition setting.
+
+### Changed
+- The README, the PyPI page and the guides describe everything RAGFuse does: OCR, search and answers.
+- The README no longer says that sources and filters include the PDF page. RAGFuse records the file and the position of the passage in it.
+
 ## [1.3.0] - 2026-12-24
 
 ### Added
