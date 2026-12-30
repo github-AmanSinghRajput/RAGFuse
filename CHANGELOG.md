@@ -9,8 +9,15 @@ All notable changes to this project will be documented here.
 - Passages from scanned pages and images also know the spot they were read from: `metadata["spots"]` holds a page number and a box for each part, as fractions of the page, ready to draw over a picture of it.
 - REST API: `POST /query`, `GET /query` and the last event of `POST /query/stream` return `passages`, with the file, page and spots of each one. `sources` is unchanged.
 
+- `ragfuse read FILE` prints the text of a PDF, scan, image, Word or text file, or saves it with `--out`. In Python: `from ragfuse.utils.processors import read_file`.
+- `ragfuse search "question"` prints the passages that fit a question, with their file and page. It takes the options of `ragfuse ask`, and `--json` adds the spots.
+
+### Changed
+- Reading, storing and searching need no LLM and no API key. The LLM is set up when the first question is asked, so `ragfuse ingest`, `delete`, `purge` and `RAGPipeline()` start without `OPENAI_API_KEY`. `ragfuse ask` and `ragfuse serve` still say so at once when the key is missing.
+
 ### Upgrading from 1.3
 - Files you already stored get pages and spots when you ingest them again.
+- `RAGConfig()` no longer raises when OpenAI is chosen and has no key. `ask()` and `ask_stream()` raise the same `ConfigurationError`, before they search.
 
 ## [1.3.1] - 2026-12-24
 

@@ -11,7 +11,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from ..interfaces import DocumentProcessor
 from ..models import Document, DocumentProcessingError
-from .ocr import IMAGE_SUFFIXES, OCR_INSTALL, Block, default_ocr
+from .ocr import IMAGE_SUFFIXES, OCR_INSTALL, Block, OCRText, default_ocr
 
 logger = logging.getLogger(__name__)
 # Default for the `ocr` argument: use OCR if the `ocr` extra is installed.
@@ -76,12 +76,15 @@ class TextProcessor(DocumentProcessor):
             separators=["\n\n", "\n", " ", ""],
         )
 
+    def read(self, path: Path) -> str:
+        return path.read_text(encoding="utf-8")
+
     def process(self, source: Union[str, Path]) -> List[Document]:
         path = None
         text: str
         if isinstance(source, (str, Path)) and is_existing_file(source):
             path = Path(source)
-            text = path.read_text(encoding="utf-8")
+            text = self.read(path)
             src = str(path)
         else:
             # treat as inline text
@@ -108,8 +111,8 @@ class PDFProcessor(DocumentProcessor):
         )
         self.ocr = default_ocr() if ocr is AUTO else ocr
 
-    def process(self, source: Union[str, Path]) -> List[Document]:
-        path = Path(source)
+    def read(self, path: Path) -> OCRText:
+        """The text of the whole file, with the page of each part."""
         reader = PdfReader(str(path))
         typed = []
         for page in reader.pages:
@@ -151,9 +154,14 @@ class PDFProcessor(DocumentProcessor):
             offset = len(full_text)
             blocks += [replace(block, start=block.start + offset, end=block.end + offset) for block in places]
             full_text += text
+        return OCRText(full_text, blocks)
+
+    def process(self, source: Union[str, Path]) -> List[Document]:
+        path = Path(source)
+        text = self.read(path)
         return [
-            Document(content=c, metadata={"source": str(path), "chunk_index": i, **_place(blocks, start, end)})
-            for i, (c, start, end) in enumerate(_split(self.splitter, full_text))
+            Document(content=c, metadata={"source": str(path), "chunk_index": i, **_place(text.blocks, start, end)})
+            for i, (c, start, end) in enumerate(_split(self.splitter, text))
         ]
 
     def supports_format(self, fmt: str) -> bool:
@@ -170,11 +178,14 @@ class ImageProcessor(DocumentProcessor):
         )
         self.ocr = default_ocr() if ocr is AUTO else ocr
 
-    def process(self, source: Union[str, Path]) -> List[Document]:
-        path = Path(source)
+    def read(self, path: Path) -> str:
         if self.ocr is None:
             raise DocumentProcessingError(f"{path.name}: reading images needs OCR. Install it with: {OCR_INSTALL}")
-        text = self.ocr.read_image(path)
+        return self.ocr.read_image(path)
+
+    def process(self, source: Union[str, Path]) -> List[Document]:
+        path = Path(source)
+        text = self.read(path)
         if not text.strip():
             logger.warning("%s: OCR found no text in this image.", path)
             return []
@@ -198,7 +209,7 @@ class DocxProcessor:
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
 
-    def _read_docx_text(self, path: Path) -> str:
+    def read(self, path: Path) -> str:
         if not _HAS_DOCX:
             raise RuntimeError(
                 "python-docx is not installed. Reinstall RAGFuse with: pip install ragfuse-ai"
@@ -221,7 +232,7 @@ class DocxProcessor:
         if isinstance(path_or_text, (str, Path)):
             p = Path(path_or_text)
             if is_existing_file(p) and p.suffix.lower() == ".docx":
-                full_text = self._read_docx_text(p)
+                full_text = self.read(p)
                 source = str(p)
             else:
                 full_text = str(path_or_text)
@@ -249,3 +260,27 @@ class DocxProcessor:
             start = max(0, end - self.chunk_overlap)
 
         return chunks
+
+
+def read_file(path: Union[str, Path], ocr: Any = AUTO) -> str:
+    """
+    The text of a PDF, Word, image or text file, as RAGFuse stores it but in one piece.
+    Needs no database, LLM or key. Scans and images are read with the `ocr` extra.
+    """
+    path = Path(path)
+    suffix = path.suffix.lower()
+    processor: Any
+    if suffix == ".pdf":
+        processor = PDFProcessor(ocr=ocr)
+    elif suffix == ".docx":
+        processor = DocxProcessor()
+    elif suffix in IMAGE_SUFFIXES:
+        processor = ImageProcessor(ocr=ocr)
+    else:
+        processor = TextProcessor()
+    try:
+        return processor.read(path)
+    except DocumentProcessingError:
+        raise
+    except Exception as exc:  # the library for each file type has errors of its own
+        raise DocumentProcessingError(f"{path.name}: this file could not be read ({exc})") from exc

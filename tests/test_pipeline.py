@@ -319,6 +319,7 @@ def test_keyword_overrides_keep_settings_the_user_never_set(monkeypatch):
     monkeypatch.setattr(pipeline_module, "create_llm_provider", lambda cfg: seen.setdefault("llm", cfg.llm) and _LLM())
 
     pipe = RAGPipeline(RAGConfig(llm={"provider": "anthropic"}), processing={"chunk_size": 300})
+    assert pipe.llm
 
     assert pipe.config.processing.chunk_size == 300
     assert seen["llm"].provider == "anthropic"
@@ -340,32 +341,6 @@ def test_keyword_overrides_keep_settings_assigned_after_building_the_config(monk
     assert (pipe.config.llm.provider, pipe.config.llm.model) == ("ollama", "qwen2.5:7b-instruct")
     assert "model" in pipe.config.llm.model_fields_set
     assert pipe.config.llm is not cfg.llm  # the pipeline's config is its own copy
-
-
-def test_a_failing_llm_setup_closes_the_store_it_opened(monkeypatch):
-    # Embedded Qdrant locks its folder; leaving the store open would block the retry.
-    import ragfuse.pipeline as pipeline_module
-    from ragfuse.models import ConfigurationError
-
-    class _ClosingStore(_Store):
-        closed = False
-
-        def close(self):
-            self.closed = True
-
-    store = _ClosingStore()
-
-    def _no_key(cfg):
-        raise ConfigurationError("Gemini needs an API key.")
-
-    monkeypatch.setattr(pipeline_module, "create_embedding_provider", lambda cfg: _Embeddings())
-    monkeypatch.setattr(pipeline_module, "create_vector_store", lambda cfg, emb: store)
-    monkeypatch.setattr(pipeline_module, "create_llm_provider", _no_key)
-
-    with pytest.raises(ConfigurationError, match="API key"):
-        RAGPipeline(RAGConfig(llm={"provider": "gemini"}))
-
-    assert store.closed
 
 
 # ---- replacing a file that was ingested before ----------------------------------------

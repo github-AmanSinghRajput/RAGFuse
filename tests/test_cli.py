@@ -186,20 +186,7 @@ def test_tracebacks_never_show_local_variables():
     assert cli.app.pretty_exceptions_show_locals is False
 
 
-COMMANDS = [["ask", "q"], ["ingest", "a.txt"], ["delete", "id-1"], ["purge", "--yes"], ["serve"]]
-
-
-@pytest.mark.parametrize("args", COMMANDS)
-def test_a_missing_api_key_is_a_message_not_a_traceback(monkeypatch, tmp_path, args):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("RAGFUSE_LLM_PROVIDER", "openai")
-    monkeypatch.setenv("OPENAI_API_KEY", "")
-
-    result = CliRunner().invoke(cli.app, args)
-
-    assert result.exit_code == 2
-    assert "OPENAI_API_KEY" in result.output
-    assert isinstance(result.exception, SystemExit)
+COMMANDS = [["ask", "q"], ["search", "q"], ["ingest", "a.txt"], ["delete", "id-1"], ["purge", "--yes"], ["serve"]]
 
 
 @pytest.mark.parametrize("args", COMMANDS)

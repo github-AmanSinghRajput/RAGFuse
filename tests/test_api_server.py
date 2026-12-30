@@ -209,7 +209,7 @@ def test_run_uses_uvicorn_with_config():
     uvicorn_mod.run = _fake_run
     sys.modules["uvicorn"] = uvicorn_mod
 
-    cfg = SimpleNamespace(api=SimpleNamespace(host="0.0.0.0", port=8123))
+    cfg = SimpleNamespace(api=SimpleNamespace(host="0.0.0.0", port=8123), llm=SimpleNamespace(provider="ollama"))
     server.run(cfg)
 
     assert captured["app"] is server.app

@@ -26,6 +26,15 @@ pip install "ragfuse-ai[ocr]"
 There is nothing to configure: once the extra is installed, scanned pages and
 images are read.
 
+To see the text of a scan, print it. This needs no database, LLM or API key:
+
+```bash
+ragfuse read contract.pdf
+ragfuse read contract.pdf --out contract.md
+```
+
+To ask about your files, ingest them first:
+
 ```bash
 ragfuse ingest contract.pdf receipt.jpg whiteboard.png
 ragfuse ask "When is the total due on the receipt?"

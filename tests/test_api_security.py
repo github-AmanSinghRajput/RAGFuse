@@ -148,8 +148,9 @@ def test_run_warns_when_listening_on_the_network_without_auth(server, monkeypatc
     fake_uvicorn.run = lambda app, host, port: None
     monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
 
-    server.run(SimpleNamespace(api=SimpleNamespace(host="0.0.0.0", port=8000, auth_enabled=False)))
-    server.run(SimpleNamespace(api=SimpleNamespace(host="127.0.0.1", port=8000, auth_enabled=False)))
+    for host in ("0.0.0.0", "127.0.0.1"):
+        api = SimpleNamespace(host=host, port=8000, auth_enabled=False)
+        server.run(SimpleNamespace(api=api, llm=SimpleNamespace(provider="ollama")))
 
     assert events == [("warning", "api_exposed_without_auth")]
 

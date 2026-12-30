@@ -5,7 +5,7 @@ import os
 import time
 import uuid
 from collections import Counter
-from functools import partial
+from functools import cached_property, partial
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Union
 from tqdm import tqdm
@@ -89,11 +89,6 @@ class RAGPipeline:
         self.embedding_provider = create_embedding_provider(self.config)
         self.vector_store = create_vector_store(self.config, self.embedding_provider)
         self.reranker = create_reranker(self.config)  # its model loads on first use
-        try:
-            self.llm = create_llm_provider(self.config)
-        except BaseException:
-            self.close()  # embedded Qdrant locks its folder until the store is closed
-            raise
 
         # Processors
         proc_cfg = self.config.processing
@@ -102,6 +97,11 @@ class RAGPipeline:
         self.pdf_processor = PDFProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap, ocr=ocr)
         self.docx_processor = DocxProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
         self.image_processor = ImageProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap, ocr=ocr)
+
+    @cached_property
+    def llm(self) -> LLMProvider:
+        """Made when the first question is asked: reading and searching need no LLM and no key."""
+        return create_llm_provider(self.config)
 
     # ------------- Ingestion -------------
 
@@ -265,11 +265,12 @@ class RAGPipeline:
         rerank: Optional[bool] = None,
     ) -> RAGResponse:
         t0 = time.time()
+        llm = self.llm  # before the search, so a missing key costs no time
         k = k or self.config.processing.max_documents_per_query
         retrieved = self.get_similar_documents(
             question, k=k, hybrid=hybrid, alpha=alpha, filters=filters, rerank=rerank
         )
-        llm_resp = self.llm.generate_response(
+        llm_resp = llm.generate_response(
             question,
             retrieved,
             system_prompt=system_prompt,
@@ -298,16 +299,17 @@ class RAGPipeline:
         Like `ask`, with the answer as it is written: first its text in pieces
         (`str`), and last the `RAGResponse` that `ask` would have returned.
 
-        The search runs right away, so a wrong filter or a database that is down
-        raises here. An LLM error is raised while reading, maybe after some pieces.
+        The search runs right away, so a missing key, a wrong filter or a database that
+        is down raises here. An LLM error is raised while reading, maybe after some pieces.
         """
         t0 = time.time()
+        llm = self.llm  # before the search, so a missing key costs no time
         k = k or self.config.processing.max_documents_per_query
         retrieved = self.get_similar_documents(
             question, k=k, hybrid=hybrid, alpha=alpha, filters=filters, rerank=rerank
         )
         # An LLM object that isn't an LLMProvider answers in one piece.
-        stream = getattr(self.llm, "stream_response", None) or partial(LLMProvider.stream_response, self.llm)
+        stream = getattr(llm, "stream_response", None) or partial(LLMProvider.stream_response, llm)
         items = stream(
             question,
             retrieved,

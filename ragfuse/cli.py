@@ -11,8 +11,9 @@ from pydantic import ValidationError
 
 from .config import RAGConfig
 from .filters import FilterError, normalize
-from .models import ConfigurationError, DocumentProcessingError, RAGFuseError, VectorStoreError, source_label
+from .models import ConfigurationError, DocumentProcessingError, RAGFuseError, VectorStoreError, passage_place, source_label
 from .pipeline import RAGPipeline
+from .utils.processors import read_file
 
 app = typer.Typer(
     help="RAGFuse: read documents and scans, search them, and get answers with their sources.",
@@ -68,6 +69,25 @@ def _parse_kv_filters(kvs: List[str]) -> Dict[str, Any]:
         out[k] = v
     return out
 
+def _filters(filter_kv: Optional[List[str]], filter_json: Optional[str]) -> Any:
+    """The filter from --filter and --filter-json, checked before any model loads so a typo fails fast."""
+    try:
+        filters: Dict[str, Any] = _parse_kv_filters(filter_kv) if filter_kv else {}
+        if filter_json:
+            extra = json.loads(filter_json)
+            if not isinstance(extra, dict):
+                raise FilterError(
+                    "--filter-json must be a JSON object, for example '{\"source\": \"a.txt\"}'."
+                )
+            filters.update(extra)
+        return normalize(filters or None)
+    except json.JSONDecodeError as exc:
+        typer.echo(f"--filter-json is not valid JSON: {exc.msg}", err=True)
+        raise typer.Exit(code=2)
+    except FilterError as exc:
+        typer.echo(f"Invalid filter: {exc}", err=True)
+        raise typer.Exit(code=2)
+
 def build_config(
     yaml_path: Optional[Path],
     collection: Optional[str],
@@ -98,6 +118,35 @@ def build_server_config(
             dict_overrides["api"]["port"] = port
 
     return _load_config(dict_overrides, yaml_path)
+
+@app.command()
+def read(
+    file: Path = typer.Argument(
+        ..., exists=True, dir_okay=False, help="A txt, pdf or docx file, or a scan, png or jpg with the ocr extra."
+    ),
+    out: Optional[Path] = typer.Option(None, "--out", "-o", dir_okay=False, help="Save the text to this file."),
+):
+    """
+    Print the text of a file, scans included. No LLM, database or API key.
+    """
+    if out and out.exists() and out.samefile(file):
+        typer.echo(f"{out} is the file to read. Save the text under another name.", err=True)
+        raise typer.Exit(code=2)
+    try:
+        text = read_file(file)
+    except DocumentProcessingError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    if not text.strip():
+        typer.echo(f"{file.name}: no text found.", err=True)
+        raise typer.Exit(code=1)
+    if not text.endswith("\n"):
+        text += "\n"
+    if out:
+        out.write_text(text, encoding="utf-8")
+        typer.echo(f"Saved {out}")
+    else:
+        typer.echo(text, nl=False)
 
 @app.command()
 def ingest(
@@ -148,24 +197,7 @@ def ask(
     """
     Ask a question against the knowledge base.
     """
-    # Check the filter before loading any model, so a typo fails fast.
-    try:
-        filters: Dict[str, Any] = _parse_kv_filters(filter_kv) if filter_kv else {}
-        if filter_json:
-            extra = json.loads(filter_json)
-            if not isinstance(extra, dict):
-                raise FilterError(
-                    "--filter-json must be a JSON object, for example '{\"source\": \"a.txt\"}'."
-                )
-            filters.update(extra)
-        where = normalize(filters or None)
-    except json.JSONDecodeError as exc:
-        typer.echo(f"--filter-json is not valid JSON: {exc.msg}", err=True)
-        raise typer.Exit(code=2)
-    except FilterError as exc:
-        typer.echo(f"Invalid filter: {exc}", err=True)
-        raise typer.Exit(code=2)
-
+    where = _filters(filter_kv, filter_json)
     cfg = build_config(config, collection, persist_dir)
     with _open_pipeline(cfg) as pipe:
         try:
@@ -178,10 +210,56 @@ def ask(
                     resp = item  # the full response comes last
         except RAGFuseError as exc:
             typer.echo(f"\n{exc}", err=True)
-            raise typer.Exit(code=1) from exc
+            raise typer.Exit(code=2 if isinstance(exc, ConfigurationError) else 1) from exc
     typer.echo("\n\nSources:")
     for i, s in enumerate(resp.sources, 1):
         typer.echo(f"  [{i}] {source_label(s.metadata)}")
+
+@app.command()
+def search(
+    question: str = typer.Argument(..., help="What to look for, in your own words."),
+    k: Optional[int] = typer.Option(None, "--k", help="How many passages to show."),
+    config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
+    collection: Optional[str] = typer.Option(None, "--collection", "-n", help="Vector-store collection name."),
+    persist_dir: Optional[str] = typer.Option(None, "--persist-dir", "-p", help="Chroma persist directory."),
+    hybrid: bool = typer.Option(
+        False,
+        "--hybrid/--no-hybrid",
+        help="Hybrid search (keywords + meaning) at the default balance. Weaviate and pgvector; other stores ignore it.",
+    ),
+    alpha: Optional[float] = typer.Option(
+        None,
+        "--alpha",
+        min=0.0,
+        max=1.0,
+        help="Hybrid balance, 0 = keywords only, 1 = meaning only. Turns hybrid search on. Weaviate and pgvector.",
+    ),
+    rerank: Optional[bool] = typer.Option(
+        None,
+        "--rerank/--no-rerank",
+        help="Search wider, then keep the passages that answer best, judged by a local model (91 MB, downloads once). Default: RAGFUSE_RERANK_ENABLED.",
+    ),
+    filter_kv: List[str] = typer.Option(None, "--filter", help="Metadata filter: key=value (repeatable)"),
+    filter_json: Optional[str] = typer.Option(None, "--filter-json", help='Metadata filter as JSON, e.g. \'{"source":"docs/sample.txt"}\''),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON, with the spots on the page for scans."),
+):
+    """
+    Show the passages that fit a question, and where they are. No LLM and no API key.
+    """
+    where = _filters(filter_kv, filter_json)
+    cfg = build_config(config, collection, persist_dir)
+    with _open_pipeline(cfg) as pipe:
+        try:
+            found = pipe.get_similar_documents(question, k=k, hybrid=hybrid, alpha=alpha, filters=where, rerank=rerank)
+        except RAGFuseError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(code=1) from exc
+    if as_json:
+        typer.echo(json.dumps([{**passage_place(d.metadata), "text": d.content} for d in found], ensure_ascii=False))
+        return
+    typer.echo("\n\n".join(
+        f"[{i}] {source_label(d.metadata)}\n{d.content}" for i, d in enumerate(found, 1)
+    ) or "Nothing found.")
 
 @app.command()
 def delete(
@@ -239,7 +317,11 @@ def serve(
         )
         raise typer.Exit(code=1) from exc
 
-    run(cfg)
+    try:
+        run(cfg)
+    except ConfigurationError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
 
 
 def main():

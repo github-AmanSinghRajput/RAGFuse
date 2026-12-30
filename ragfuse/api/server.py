@@ -17,6 +17,7 @@ from tempfile import NamedTemporaryFile
 from ..pipeline import RAGPipeline
 from ..filters import FilterError, normalize
 from ..models import CollectionNameError, RAGResponse, passage_place
+from ..providers.registry import check_llm_key
 from ..utils.ocr import IMAGE_SUFFIXES, ocr_available
 from .. import __version__
 
@@ -683,6 +684,7 @@ def run(config: Optional[RAGConfig] = None) -> None:
     import uvicorn
 
     cfg = config or _load_config()
+    check_llm_key(cfg)
     host = cfg.api.host
     if not getattr(cfg.api, "auth_enabled", False) and not _is_loopback(host):
         _log_event(

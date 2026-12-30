@@ -145,14 +145,6 @@ class RAGConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_cross_dependencies(self) -> "RAGConfig":
-        # Example: if provider is openai, require api_key_openai either in config or env
-        if self.llm.provider == "openai" and not (
-            self.llm.api_key_openai or os.getenv("OPENAI_API_KEY")
-        ):
-            raise ConfigurationError(
-                "OpenAI selected but no API key provided. "
-                "Set `llm.api_key_openai` or environment variable `OPENAI_API_KEY`."
-            )
         if self.api.auth_enabled and not self.api.auth_token:
             raise ConfigurationError(
                 "API authentication is enabled but no auth token is configured. "

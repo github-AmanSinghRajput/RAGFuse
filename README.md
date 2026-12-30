@@ -30,12 +30,14 @@ ragfuse ask "How long is the fan guaranteed?"
 **Reads your files**
 - PDF, Word and text files, plus scanned PDFs, PNG and JPEG with the `ocr` extra.
 - OCR runs on your machine and keeps headings, tables and reading order. It installs with pip and downloads its models once, about 1 GB ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
+- `ragfuse read` prints the text of any of these, with no LLM, database or key.
 - Ingest an edited file again and its old passages are replaced.
 
 **Finds the right passage**
 - Search by meaning on every database, and blend in keywords on PostgreSQL and Weaviate with one dial ([Hybrid search](#hybrid-search)).
 - One filter language that works the same on every database ([Filtering](#filtering)).
 - Optional reranking with a small local model ([Reranking](#reranking)).
+- `ragfuse search` shows the passages without asking an LLM.
 
 **Answers with sources**
 - Every answer comes with the passages it was built from, the files they are in and their PDF pages. On a scan, you also get the spot on the page ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md#where-on-the-page-a-passage-came-from)).
@@ -95,6 +97,20 @@ TOKENIZERS_PARALLELISM=false
 
 ## Quickstart (CLI)
 
+Reading and searching need no LLM and no API key:
+
+```bash
+# Print the text of a file. Scans and photos too, with the ocr extra
+ragfuse read contract-scan.pdf
+ragfuse read contract-scan.pdf --out contract.md
+
+# Find the passages that fit a question, and see which file and page they are on
+ragfuse ingest contract-scan.pdf
+ragfuse search "When does the contract end?"
+```
+
+For written answers, set up an LLM first:
+
 ```bash
 # Ingest a file into the default collection
 ragfuse ingest docs/sample.txt
@@ -122,6 +138,8 @@ ragfuse ask "What is RAG?" --rerank
 # Start the REST API server
 ragfuse serve
 ```
+
+`ragfuse search` takes the same options as `ragfuse ask`. Add `--json` to use the passages in a script.
 
 ---
 

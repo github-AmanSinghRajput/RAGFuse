@@ -138,7 +138,17 @@ def create_reranker(cfg: RAGConfig) -> Reranker:
     return HuggingFaceReranker(model_name=cfg.rerank.model)
 
 
+def check_llm_key(cfg: RAGConfig) -> None:
+    """Raise if OpenAI is the LLM and has no key. Reading and searching work without one."""
+    if cfg.llm.provider == "openai" and not (cfg.llm.api_key_openai or os.getenv("OPENAI_API_KEY")):
+        raise ConfigurationError(
+            "OpenAI selected but no API key provided. "
+            "Set `llm.api_key_openai` or environment variable `OPENAI_API_KEY`."
+        )
+
+
 def create_llm_provider(cfg: RAGConfig) -> LLMProvider:
+    check_llm_key(cfg)
     provider = cfg.llm.provider
     if provider == "openai":
         return OpenAILLM(
