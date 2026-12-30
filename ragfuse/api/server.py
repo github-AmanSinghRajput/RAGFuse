@@ -16,7 +16,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from ..pipeline import RAGPipeline
 from ..filters import FilterError, normalize
-from ..models import CollectionNameError, RAGResponse
+from ..models import CollectionNameError, RAGResponse, passage_place
 from ..utils.ocr import IMAGE_SUFFIXES, ocr_available
 from .. import __version__
 
@@ -365,6 +365,7 @@ def _answer_body(resp: RAGResponse) -> Dict[str, Any]:
     return {
         "answer": resp.answer,
         "sources": [s.metadata.get("source") for s in resp.sources],
+        "passages": [passage_place(s.metadata) for s in resp.sources],
     }
 
 

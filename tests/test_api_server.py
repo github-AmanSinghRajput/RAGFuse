@@ -170,7 +170,11 @@ def test_query_post_applies_overrides_and_filters(monkeypatch):
     )
     out = asyncio.run(server.query_docs_post(req, request=_FakeRequest()))
 
-    assert out == {"answer": "stub-answer", "sources": ["docs/sample.txt"]}
+    assert out == {
+        "answer": "stub-answer",
+        "sources": ["docs/sample.txt"],
+        "passages": [{"source": "docs/sample.txt"}],
+    }
     # "./db" is the directory the server is already configured with, so the
     # request is accepted without overriding it.
     assert captured["dict_config"] == {"vector_store": {"collection": "demo"}}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -60,6 +61,43 @@ class Document:
     doc_id: Optional[str] = None
     source: Optional[str] = None
     chunk_index: Optional[int] = None
+
+
+def _page_number(value: Any) -> Optional[int]:
+    """The page, also from a store that returns every number as a float. None if it isn't one."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def passage_place(metadata: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Where a passage came from: its `source`, and when known its `page`, its `last_page`
+    (if it runs over more than one) and, for scans, its `spots`: a list of
+    {"page": 1, "box": [left, top, right, bottom]}, the box as fractions of the page.
+    """
+    metadata = metadata or {}
+    place: Dict[str, Any] = {"source": metadata.get("source")}
+    for key in ("page", "last_page"):
+        page = _page_number(metadata.get(key))
+        if page is not None:
+            place[key] = page
+    try:
+        spots = json.loads(metadata.get("spots") or "")
+    except (TypeError, ValueError):  # none, or a field of the user's own with that name
+        return place
+    if isinstance(spots, list):
+        place["spots"] = spots
+    return place
+
+
+def source_label(metadata: Optional[Dict[str, Any]]) -> Optional[str]:
+    """The source for people to read: "boiler.pdf, page 2" or "boiler.pdf, pages 2-3"."""
+    place = passage_place(metadata)
+    source, page, last = place["source"], place.get("page"), place.get("last_page")
+    if not source or page is None:
+        return source
+    return f"{source}, page {page}" if last in (None, page) else f"{source}, pages {page}-{last}"
 
 
 @dataclass

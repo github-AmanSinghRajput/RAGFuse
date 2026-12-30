@@ -1,7 +1,9 @@
 # ragfuse/utils/processors.py
 from __future__ import annotations
+import json
 import logging
-from typing import List, Dict, Any, Union
+from dataclasses import replace
+from typing import List, Dict, Any, Tuple, Union
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -9,7 +11,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from ..interfaces import DocumentProcessor
 from ..models import Document, DocumentProcessingError
-from .ocr import IMAGE_SUFFIXES, OCR_INSTALL, default_ocr
+from .ocr import IMAGE_SUFFIXES, OCR_INSTALL, Block, default_ocr
 
 logger = logging.getLogger(__name__)
 # Default for the `ocr` argument: use OCR if the `ocr` extra is installed.
@@ -29,6 +31,41 @@ def is_existing_file(source: Union[str, Path]) -> bool:
         return Path(source).is_file()
     except (OSError, ValueError):
         return False
+
+
+_NUMBERED = 0x10000  # the first of the 2**20 characters that stand in for the text below
+
+
+def _split(splitter: RecursiveCharacterTextSplitter, text: str) -> List[Tuple[str, int, int]]:
+    """
+    The passages of splitter.split_text(text), each with its start and end in `text`.
+
+    Looking a passage up in the text could find an earlier copy of a repeated sentence.
+    So the splitter gets a text with the same spaces and line breaks, whose other
+    characters are numbered: the first one of a passage says where it starts.
+    """
+    numbered = "".join(c if c.isspace() else chr(_NUMBERED + i % 2**20) for i, c in enumerate(text))
+    passages = []
+    start = 0
+    for piece in splitter.split_text(numbered):
+        start += (ord(piece[0]) - _NUMBERED - start) % 2**20
+        passages.append((text[start:start + len(piece)], start, start + len(piece)))
+    return passages
+
+
+def _place(blocks: List[Block], start: int, end: int) -> Dict[str, Any]:
+    """Metadata for text[start:end]: the page or pages it is on and, for scans, its boxes there."""
+    inside = [block for block in blocks if block.start < end and block.end > start]
+    if not inside:
+        return {}
+    pages = [block.page for block in inside]
+    place: Dict[str, Any] = {"page": min(pages)}
+    if max(pages) > min(pages):
+        place["last_page"] = max(pages)
+    spots = [{"page": block.page, "box": list(block.box)} for block in inside if block.box]
+    if spots:
+        place["spots"] = json.dumps(spots)  # as text: every vector store can keep it
+    return place
 
 
 class TextProcessor(DocumentProcessor):
@@ -95,20 +132,28 @@ class PDFProcessor(DocumentProcessor):
                 path, sum(stop - start for start, stop in scanned), len(typed), OCR_INSTALL,
             )
             scanned = []
-        pages_text = list(typed)
+        # Each page's text, and which pages it covers: one page, or a run read together.
+        parts = {index: (text, [Block(0, len(text), index + 1)]) for index, text in enumerate(typed) if text.strip()}
         for start, stop in scanned:
             try:
-                pages_text[start] = self.ocr.read_pdf_pages(path, start, stop)
+                text = self.ocr.read_pdf_pages(path, start, stop)
             except Exception as e:
                 logger.warning("%s: OCR failed on pages %d-%d: %s", path, start + 1, stop, e)
-        full_text = "\n".join(t for t in pages_text if t.strip())
-        chunks = self.splitter.split_text(full_text)
+                continue
+            if text.strip():
+                run = [Block(0, len(text), page) for page in {start + 1, stop}]  # all that plain text tells
+                parts[start] = (text, getattr(text, "blocks", None) or run)
+        full_text = ""
+        blocks: List[Block] = []
+        for _, (text, places) in sorted(parts.items()):
+            if full_text:
+                full_text += "\n"
+            offset = len(full_text)
+            blocks += [replace(block, start=block.start + offset, end=block.end + offset) for block in places]
+            full_text += text
         return [
-            Document(
-                content=c,
-                metadata={"source": str(path), "page_range": None, "chunk_index": i},
-            )
-            for i, c in enumerate(chunks)
+            Document(content=c, metadata={"source": str(path), "chunk_index": i, **_place(blocks, start, end)})
+            for i, (c, start, end) in enumerate(_split(self.splitter, full_text))
         ]
 
     def supports_format(self, fmt: str) -> bool:
@@ -133,10 +178,13 @@ class ImageProcessor(DocumentProcessor):
         if not text.strip():
             logger.warning("%s: OCR found no text in this image.", path)
             return []
-        return [
-            Document(content=c, metadata={"source": str(path), "chunk_index": i})
-            for i, c in enumerate(self.splitter.split_text(text))
-        ]
+        blocks = getattr(text, "blocks", [])
+        docs = []
+        for i, (c, start, end) in enumerate(_split(self.splitter, text)):
+            place = _place(blocks, start, end)
+            place.pop("page", None)  # an image has no page number
+            docs.append(Document(content=c, metadata={"source": str(path), "chunk_index": i, **place}))
+        return docs
 
     def supports_format(self, fmt: str) -> bool:
         return "." + fmt.lower().lstrip(".") in IMAGE_SUFFIXES

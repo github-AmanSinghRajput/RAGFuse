@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import List
 
-from ..models import Document
+from ..models import Document, source_label
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are a helpful assistant that answers the question ONLY using the provided context. "
@@ -17,7 +17,7 @@ def context_message(query: str, context_documents: List[Document]) -> str:
     """The user message: numbered chunks (with their source) followed by the question."""
     blocks = []
     for i, doc in enumerate(context_documents, 1):
-        source = doc.metadata.get("source") if doc.metadata else None
+        source = source_label(doc.metadata)
         header = f"[Doc {i}{f' — {source}' if source else ''}]"
         blocks.append(f"{header}\n{doc.content}")
     context_text = "\n\n".join(blocks).strip() or "No relevant context found."

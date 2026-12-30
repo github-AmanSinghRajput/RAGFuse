@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from .config import RAGConfig
 from .filters import FilterError, normalize
-from .models import ConfigurationError, DocumentProcessingError, RAGFuseError, VectorStoreError
+from .models import ConfigurationError, DocumentProcessingError, RAGFuseError, VectorStoreError, source_label
 from .pipeline import RAGPipeline
 
 app = typer.Typer(
@@ -181,8 +181,7 @@ def ask(
             raise typer.Exit(code=1) from exc
     typer.echo("\n\nSources:")
     for i, s in enumerate(resp.sources, 1):
-        src = (s.metadata or {}).get("source")
-        typer.echo(f"  [{i}] {src}")
+        typer.echo(f"  [{i}] {source_label(s.metadata)}")
 
 @app.command()
 def delete(

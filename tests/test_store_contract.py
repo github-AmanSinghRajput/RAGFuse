@@ -179,6 +179,21 @@ def test_numbers_come_back_as_they_were_stored(store):
     assert [type(found[f"v{v}"]) for v in values] == [int, float, int, int]
 
 
+def test_the_page_and_the_spots_come_back_and_the_page_can_be_filtered(store):
+    spots = '[{"page": 2, "box": [0.1, 0.25, 0.9, 0.3]}]'
+    docs = [
+        Document("one", {"source": "a.pdf", "page": 1}, doc_id=str(uuid.uuid4()), source="a.pdf"),
+        Document("two", {"source": "a.pdf", "page": 2, "last_page": 3, "spots": spots}, doc_id=str(uuid.uuid4()), source="a.pdf"),
+        Document("txt", {"source": "b.txt"}, doc_id=str(uuid.uuid4()), source="b.txt"),
+    ]
+    store.add_documents(docs, [_vector(d.content) for d in docs])
+
+    [(found, _)] = store.similarity_search(_vector("x"), k=10, filters={"page": 2})
+
+    assert found.content == "two"
+    assert (found.metadata["page"], found.metadata["last_page"], found.metadata["spots"]) == (2, 3, spots)
+
+
 def test_a_decimal_works_inside_and_and_or(store):
     docs = [Document(text, dict(meta), doc_id=str(uuid.uuid4()), source=meta["source"]) for text, meta in CHUNKS]
     store.add_documents(docs, [_vector(text) for text, _ in CHUNKS])

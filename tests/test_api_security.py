@@ -67,7 +67,7 @@ def test_query_accepts_the_configured_persist_dir(server, tmp_path):
     )
 
     assert resp.status_code == 200
-    assert resp.json() == {"answer": "ok", "sources": ["a.txt"]}
+    assert resp.json() == {"answer": "ok", "sources": ["a.txt"], "passages": [{"source": "a.txt"}]}
 
 
 def test_ingest_rejects_a_foreign_persist_dir_before_reading_uploads(server, tmp_path):
