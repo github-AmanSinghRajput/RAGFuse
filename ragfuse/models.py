@@ -92,12 +92,13 @@ def passage_place(metadata: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def source_label(metadata: Optional[Dict[str, Any]]) -> Optional[str]:
-    """The source for people to read: "boiler.pdf, page 2" or "boiler.pdf, pages 2-3"."""
+    """The source for people to read: "boiler.pdf, page 2", "plan.pptx, slides 2-3" or "parts.xlsx, sheet 1"."""
     place = passage_place(metadata)
     source, page, last = place["source"], place.get("page"), place.get("last_page")
     if not source or page is None:
         return source
-    return f"{source}, page {page}" if last in (None, page) else f"{source}, pages {page}-{last}"
+    unit = {".pptx": "slide", ".xlsx": "sheet"}.get(str(source)[-5:].lower(), "page")
+    return f"{source}, {unit} {page}" if last in (None, page) else f"{source}, {unit}s {page}-{last}"
 
 
 @dataclass

@@ -4,19 +4,29 @@ All notable changes to this project will be documented here.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-30
+
 ### Added
 - Passages from a PDF know their page. `ragfuse ask` lists sources as `boiler.pdf, page 2`, the LLM sees the page next to the file name, and `metadata["page"]` (with `metadata["last_page"]` when a passage runs on to a later page) works in filters on every vector store.
 - Passages from scanned pages and images also know the spot they were read from: `metadata["spots"]` holds a page number and a box for each part, as fractions of the page, ready to draw over a picture of it.
 - REST API: `POST /query`, `GET /query` and the last event of `POST /query/stream` return `passages`, with the file, page and spots of each one. `sources` is unchanged.
-
-- `ragfuse read FILE` prints the text of a PDF, scan, image, Word or text file, or saves it with `--out`. In Python: `from ragfuse.utils.processors import read_file`.
+- PowerPoint files: titles, text, tables and notes of each slide, from top to bottom. Sources read `plan.pptx, slide 3`.
+- Excel files: one table for each sheet, with the results of formulas. Every passage of a long sheet starts with its column names, so a row still says what its numbers mean. Sources read `parts.xlsx, sheet 2`, and `page` in a filter is the position of the slide or sheet.
+- Web pages (`.html`, `.htm`): headings, lists and tables are kept; menus, scripts and link addresses are left out.
+- `ragfuse read FILE` prints the text of any file RAGFuse can read, or saves it with `--out`. In Python: `from ragfuse.utils.processors import read_file`.
 - `ragfuse search "question"` prints the passages that fit a question, with their file and page. It takes the options of `ragfuse ask`, and `--json` adds the spots.
 
 ### Changed
 - Reading, storing and searching need no LLM and no API key. The LLM is set up when the first question is asked, so `ragfuse ingest`, `delete`, `purge` and `RAGPipeline()` start without `OPENAI_API_KEY`. `ragfuse ask` and `ragfuse serve` still say so at once when the key is missing.
+- REST API: `.md`, `.html`, `.htm`, `.pptx` and `.xlsx` uploads are accepted by default, next to `.txt`, `.pdf` and `.docx`.
+- A file that can't be read, such as a damaged or locked one, is always a `DocumentProcessingError` that names the file: a short message in the CLI and HTTP 400 in the API.
+
+### Security
+- REST API: a Word, PowerPoint or Excel upload that unpacks to more than 100 times the upload limit is refused with HTTP 413.
 
 ### Upgrading from 1.3
-- Files you already stored get pages and spots when you ingest them again.
+- Files you already stored get pages and spots when you ingest them again. HTML files were stored with their tags until now, so ingest those again too.
+- To keep the server's upload list as it was, set `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS=.txt,.pdf,.docx`.
 - `RAGConfig()` no longer raises when OpenAI is chosen and has no key. `ask()` and `ask_stream()` raise the same `ConfigurationError`, before they search.
 
 ## [1.3.1] - 2026-12-24

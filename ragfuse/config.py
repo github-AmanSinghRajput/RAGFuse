@@ -130,7 +130,7 @@ class APIConfig(BaseModel):
     max_upload_size_mb: int = 10
     max_upload_files: int = 10
     allowed_upload_extensions: list[str] = Field(
-        default_factory=lambda: [".txt", ".pdf", ".docx"]
+        default_factory=lambda: [".txt", ".md", ".pdf", ".docx", ".html", ".htm", ".pptx", ".xlsx"]
     )
 
 

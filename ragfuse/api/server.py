@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import time
+import zipfile
 
 from ..config import RAGConfig
 import os
@@ -16,7 +17,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from ..pipeline import RAGPipeline
 from ..filters import FilterError, normalize
-from ..models import CollectionNameError, RAGResponse, passage_place
+from ..models import CollectionNameError, DocumentProcessingError, RAGResponse, passage_place
 from ..providers.registry import check_llm_key
 from ..utils.ocr import IMAGE_SUFFIXES, ocr_available
 from .. import __version__
@@ -51,10 +52,15 @@ _RERANK_HELP = (
 _FILE_SIGNATURES: Dict[str, bytes] = {
     ".pdf": b"%PDF",
     ".docx": b"PK",
+    ".pptx": b"PK",
+    ".xlsx": b"PK",
     ".png": b"\x89PNG\r\n\x1a\n",
     ".jpg": b"\xff\xd8\xff",
     ".jpeg": b"\xff\xd8\xff",
 }
+# Office files are zip files. One made to fill the memory can be small until it is read.
+_ZIP_SUFFIXES = {".docx", ".pptx", ".xlsx"}
+_MAX_UNPACKED = 100  # times the upload limit
 
 
 def _load_config():
@@ -284,6 +290,15 @@ def _is_signature_valid(suffix: str, first_chunk: bytes) -> bool:
     return first_chunk.startswith(expected)
 
 
+def _unpacked_size(path: str) -> int:
+    """How large the parts of a Word, PowerPoint or Excel file are once unpacked."""
+    try:
+        with zipfile.ZipFile(path) as packed:
+            return sum(part.file_size for part in packed.infolist())
+    except zipfile.BadZipFile:
+        return 0  # not a file that unpacks; reading it says so
+
+
 async def _persist_upload(
     upload: UploadFile,
     cfg: RAGConfig,
@@ -333,6 +348,11 @@ async def _persist_upload(
         )
 
     tf.flush()
+    if suffix in _ZIP_SUFFIXES and _unpacked_size(tf.name) > _MAX_UNPACKED * max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"This file unpacks to more than {_MAX_UNPACKED * cfg.api.max_upload_size_mb} MB.",
+        )
     return tf.name
 
 
@@ -431,7 +451,7 @@ async def health() -> Dict[str, str]:
 @app.post("/ingest", summary="Ingest documents into the knowledge base")
 async def ingest_files(
     request: Request,
-    files: List[UploadFile] = File(..., description="One or more .txt, .pdf or .docx files, plus .png and .jpg if this server allows images"),
+    files: List[UploadFile] = File(..., description="One or more PDF, Word, PowerPoint, Excel, web page, Markdown or text files, plus .png and .jpg if this server allows images"),
     collection: Optional[str] = Form(None, description="Optional collection/namespace name."),
     persist_dir: Optional[str] = Form(None, description="Must match the server's configured Chroma directory."),
     authorization: Optional[str] = Header(None, alias="Authorization"),
@@ -474,6 +494,12 @@ async def ingest_files(
             chunks_indexed=report.get("chunks_indexed"),
         )
         return report
+    except DocumentProcessingError as exc:
+        # Name the user's file. The error itself holds the server's temporary path.
+        names = [name for path, name in source_names.items() if Path(path).name in str(exc)]
+        raise HTTPException(
+            status_code=400, detail=f"{names[0] if names else 'A file'} could not be read."
+        ) from exc
     finally:
         for tf in temps:
             try:

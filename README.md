@@ -15,20 +15,20 @@ models that run entirely on your machine.
 
 ```bash
 pip install "ragfuse-ai[ocr]"        # or plain ragfuse-ai if you have no scans or images
-ragfuse ingest boiler-scan.pdf receipt.jpg handbook.docx
+ragfuse ingest boiler-scan.pdf receipt.jpg handbook.docx prices.xlsx
 ragfuse ask "How long is the fan guaranteed?"
 ```
 
 **Website:** [github-amansinghrajput.github.io/RAGFuse](https://github-amansinghrajput.github.io/RAGFuse/)  
 **Made by:** [Aman Singh Rajput](https://asrajput.com)  
-**New in 1.3:** answers that appear as they are written, with every LLM, and optional reranking with a local model. See the [changelog](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md).
+**New in 1.4:** answers that name the page, and on a scan the exact spot; PowerPoint, Excel and web pages; `ragfuse read` and `ragfuse search`, which need no LLM and no key. See the [changelog](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/CHANGELOG.md).
 
 ---
 
 ## What it does
 
 **Reads your files**
-- PDF, Word and text files, plus scanned PDFs, PNG and JPEG with the `ocr` extra.
+- PDF, Word, PowerPoint, Excel, web pages, Markdown and text files, plus scanned PDFs, PNG and JPEG with the `ocr` extra.
 - OCR runs on your machine and keeps headings, tables and reading order. It installs with pip and downloads its models once, about 1 GB ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md)).
 - `ragfuse read` prints the text of any of these, with no LLM, database or key.
 - Ingest an edited file again and its old passages are replaced.
@@ -40,7 +40,7 @@ ragfuse ask "How long is the fan guaranteed?"
 - `ragfuse search` shows the passages without asking an LLM.
 
 **Answers with sources**
-- Every answer comes with the passages it was built from, the files they are in and their PDF pages. On a scan, you also get the spot on the page ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md#where-on-the-page-a-passage-came-from)).
+- Every answer comes with the passages it was built from, the files they are in, and the page, slide or sheet. On a scan, you also get the spot on the page ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md#where-on-the-page-a-passage-came-from)).
 - Read the answer while it is written, in the terminal, in Python and over the REST API ([Streaming](#streaming)).
 
 **Fits what you already run**
@@ -231,10 +231,10 @@ warning if it is reachable from the network without one.
 ### Endpoints
 
 - `GET /health`
-  - Returns: `{ "status": "ok", "version": "1.3.0" }`
+  - Returns: `{ "status": "ok", "version": "1.4.0" }`
 - `POST /ingest`  
   - Form fields:  
-    - `files`: one or more `.txt` / `.pdf` / `.docx` uploads (sources are recorded under the uploaded file name, and a file with the same name replaces the earlier one). To accept `.png` / `.jpg` / `.jpeg`, add them to `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` and install the `ocr` extra ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md))  
+    - `files`: one or more `.txt` / `.md` / `.pdf` / `.docx` / `.pptx` / `.xlsx` / `.html` uploads (sources are recorded under the uploaded file name, and a file with the same name replaces the earlier one). To accept `.png` / `.jpg` / `.jpeg`, add them to `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` and install the `ocr` extra ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md))  
     - `collection` (optional): collection/bucket name  
     - `persist_dir` (optional): must match the server's configured Chroma directory
 - `POST /query`
@@ -247,7 +247,7 @@ warning if it is reachable from the network without one.
     - `persist_dir` (optional): must match the server's configured Chroma directory
     - `filters` (optional): a filter in the [shared filter language](#filtering), e.g. `{"source": "docs/sample.txt"}`
     - `rerank` (optional): turn [reranking](#reranking) on or off for this question (bool, default: the server's setting)
-  - Returns `answer`, `sources` (the file names) and `passages`: the file, PDF page and, on scans, the [spots on the page](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md#where-on-the-page-a-passage-came-from) of each passage
+  - Returns `answer`, `sources` (the file names) and `passages`: the file, its page, slide or sheet and, on scans, the [spots on the page](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md#where-on-the-page-a-passage-came-from) of each passage
 - `POST /query/stream`
   - The same JSON body as `POST /query`. The answer arrives as [Server-Sent Events](#streaming) while it is written.
 - `GET /query`
@@ -344,7 +344,7 @@ data: {"answer": "RAG stands for retrieval-augmented generation [Doc 1].", "sour
 
 ## Filtering
 
-Restrict retrieval by metadata: the file a chunk came from (`source`), its PDF page (`page`), its position
+Restrict retrieval by metadata: the file a chunk came from (`source`), its page, slide or sheet (`page`), its position
 (`chunk_index`), or any simple field you attach. The same filter works on every vector store.
 
 | Operator | Meaning | Example |
@@ -614,7 +614,7 @@ API security and limits:
 | `RAGFUSE_API_RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window length |
 | `RAGFUSE_API_MAX_UPLOAD_SIZE_MB` | Per-file upload size limit |
 | `RAGFUSE_API_MAX_UPLOAD_FILES` | Max files per ingest request |
-| `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` | Comma-separated upload allowlist (default `.txt,.pdf,.docx`; add `.png,.jpg,.jpeg` for images with the `ocr` extra) |
+| `RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS` | Comma-separated upload allowlist (default `.txt,.md,.pdf,.docx,.html,.htm,.pptx,.xlsx`; add `.png,.jpg,.jpeg` for images with the `ocr` extra) |
 
 **YAML (optional):** pass it with `--config ragfuse.yaml` on any CLI command.
 
@@ -712,7 +712,7 @@ docs/
 
 ## Roadmap
 
-- **Next:** Mistral and Cohere as LLMs, more file types, and letting Chroma embed directly instead of embedding twice.
+- **Next:** Mistral and Cohere as LLMs, and letting Chroma embed directly instead of embedding twice.
 
 Ideas and votes are welcome in [Discussions](https://github.com/github-AmanSinghRajput/RAGFuse/discussions/8).
 

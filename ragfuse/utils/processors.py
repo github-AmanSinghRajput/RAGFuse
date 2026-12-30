@@ -1,19 +1,23 @@
 # ragfuse/utils/processors.py
 from __future__ import annotations
+import datetime
 import json
 import logging
+import re
+from contextlib import contextmanager
 from dataclasses import replace
-from typing import List, Dict, Any, Tuple, Union
+from typing import List, Dict, Any, Iterable, Iterator, Tuple, Union
 from pathlib import Path
 
 from pypdf import PdfReader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from ..interfaces import DocumentProcessor
-from ..models import Document, DocumentProcessingError
+from ..models import Document, DocumentProcessingError, RAGFuseError
 from .ocr import IMAGE_SUFFIXES, OCR_INSTALL, Block, OCRText, default_ocr
 
 logger = logging.getLogger(__name__)
+HTML_SUFFIXES = {".html", ".htm"}
 # Default for the `ocr` argument: use OCR if the `ocr` extra is installed.
 AUTO = object()
 
@@ -201,6 +205,170 @@ class ImageProcessor(DocumentProcessor):
         return "." + fmt.lower().lstrip(".") in IMAGE_SUFFIXES
 
 
+class _WholeFileProcessor(DocumentProcessor):
+    """Splits what `read` returns. A subclass says how to read its file type."""
+
+    suffixes = {""}
+
+    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
+        self.splitter = RecursiveCharacterTextSplitter(
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            separators=["\n\n", "\n", " ", ""],
+        )
+
+    def read(self, path: Path) -> str:
+        raise NotImplementedError
+
+    def process(self, source: Union[str, Path]) -> List[Document]:
+        path = Path(source)
+        text = self.read(path)
+        blocks = getattr(text, "blocks", [])
+        return [
+            Document(content=c, metadata={"source": str(path), "chunk_index": i, **_place(blocks, start, end)})
+            for i, (c, start, end) in enumerate(_split(self.splitter, text))
+        ]
+
+    def supports_format(self, fmt: str) -> bool:
+        return "." + fmt.lower().lstrip(".") in self.suffixes
+
+
+def _join_parts(parts: Iterable[Tuple[int, str]]) -> OCRText:
+    """One text from (number, text) parts, such as slides. Each part's number becomes its `page`."""
+    full_text = ""
+    blocks: List[Block] = []
+    for number, text in parts:
+        if text:
+            full_text += "\n\n" if full_text else ""
+            blocks.append(Block(len(full_text), len(full_text) + len(text), number))
+            full_text += text
+    return OCRText(full_text, blocks)
+
+
+def _table(rows: List[List[str]]) -> str:
+    """A Markdown table with the first row as its header."""
+    lines = ["| " + " | ".join(" ".join(cell.split()).replace("|", "\\|") for cell in row) + " |" for row in rows]
+    return "\n".join([lines[0], "|" + " --- |" * len(rows[0]), *lines[1:]])
+
+
+class HTMLProcessor(_WholeFileProcessor):
+    """The words of a web page as Markdown: headings, lists and tables stay; menus, scripts and link addresses go."""
+
+    suffixes = HTML_SUFFIXES
+
+    def read(self, path: Path) -> str:
+        from bs4 import BeautifulSoup
+        from markdownify import MarkdownConverter
+
+        page = BeautifulSoup(path.read_bytes(), "html.parser")  # bytes, so the page's own encoding is used
+        for tag in page(["title", "script", "style", "noscript", "template", "svg", "nav"]):
+            tag.decompose()
+        text = MarkdownConverter(
+            heading_style="ATX",
+            bullets="-",
+            strip=["a", "img"],
+            table_infer_header=True,
+            escape_asterisks=False,
+            escape_underscores=False,
+        ).convert_soup(page)
+        return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+class PowerPointProcessor(_WholeFileProcessor):
+    """Titles, text, tables and notes of each slide, from top to bottom. The slide number is the `page`."""
+
+    suffixes = {".pptx"}
+
+    def read(self, path: Path) -> OCRText:
+        from pptx import Presentation
+
+        slides = Presentation(str(path)).slides
+        return _join_parts((number, self._slide(slide)) for number, slide in enumerate(slides, 1))
+
+    def _slide(self, slide: Any) -> str:
+        title = slide.shapes.title
+        parts = [f"## {title.text_frame.text.strip()}"] if title is not None and title.text_frame.text.strip() else []
+        title_id = title.shape_id if title is not None else None
+        parts += self._shapes(shape for shape in slide.shapes if shape.shape_id != title_id)
+        if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
+            notes = slide.notes_slide.notes_text_frame.text.strip()
+            if notes:
+                parts.append(f"Notes: {notes}")
+        return "\n\n".join(parts).replace("\v", "\n")  # a line break inside a paragraph
+
+    def _shapes(self, shapes: Iterable[Any]) -> Iterator[str]:
+        for shape in sorted(shapes, key=lambda s: (s.top or 0, s.left or 0)):
+            if hasattr(shape, "shapes"):  # a group
+                yield from self._shapes(shape.shapes)
+            elif getattr(shape, "has_table", False):
+                yield _table([[cell.text for cell in row.cells] for row in shape.table.rows])
+            elif shape.has_text_frame and shape.text_frame.text.strip():
+                yield shape.text_frame.text.strip()
+
+
+class ExcelProcessor(_WholeFileProcessor):
+    """One table for each sheet, with the results of formulas. The position of the sheet is the `page`."""
+
+    suffixes = {".xlsx"}
+
+    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
+        super().__init__(chunk_size, chunk_overlap)
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+
+    def process(self, source: Union[str, Path]) -> List[Document]:
+        path = Path(source)
+        text = self.read(path)
+        passages = [(sheet.page, p) for sheet in text.blocks for p in self._passages(text[sheet.start:sheet.end])]
+        return [
+            Document(content=c, metadata={"source": str(path), "chunk_index": i, "page": page})
+            for i, (page, c) in enumerate(passages)
+        ]
+
+    def _passages(self, sheet: str) -> List[str]:
+        """The passages of one sheet. Each one starts with its column names, unless they are very long."""
+        *top_lines, rows = sheet.split("\n", 4) if sheet.count("\n") >= 4 else (sheet, "")
+        top = "\n".join(top_lines) + "\n"  # name, blank line, column names, dashes
+        if not rows or len(top) > self.chunk_size // 2:
+            return self.splitter.split_text(sheet)
+        room = self.chunk_size - len(top)
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=room, chunk_overlap=min(self.chunk_overlap, room // 2), separators=["\n", " ", ""]
+        )
+        return [top + piece for piece in splitter.split_text(rows)]
+
+    def read(self, path: Path) -> OCRText:
+        from openpyxl import load_workbook
+
+        book = load_workbook(str(path), read_only=True, data_only=True)
+        try:
+            return _join_parts((number, self._sheet(sheet)) for number, sheet in enumerate(book.worksheets, 1))
+        finally:
+            book.close()
+
+    def _sheet(self, sheet: Any) -> str:
+        sheet.reset_dimensions()  # some programs save a wrong size, which would cut the sheet off
+        # Only cells with something in them: a stray value far away can make a sheet look huge.
+        rows = [{i: text for i, cell in enumerate(row) if (text := self._cell(cell))} for row in sheet.iter_rows()]
+        rows = [row for row in rows if row]
+        used = sorted(set().union(*rows))
+        return f"## {sheet.title}\n\n" + _table([[row.get(i, "") for i in used] for row in rows]) if used else ""
+
+    def _cell(self, cell: Any) -> str:
+        value = cell.value
+        if value is None:
+            return ""
+        if isinstance(value, bool):
+            return str(value).upper()
+        if isinstance(value, datetime.datetime):
+            return str(value.date() if value.time() == datetime.time() else value).removesuffix(":00")
+        if isinstance(value, (int, float)):
+            if "%" in re.sub(r'"[^"]*"|\\.', "", cell.number_format or ""):  # stored as 0.25, shown as 25%
+                return f"{value * 100:.10g}%"
+            return str(value) if isinstance(value, int) else f"{value:.15g}"
+        return str(value).strip()
+
+
 class DocxProcessor:
     """
     Extract text from a .docx, then chunk like the others.
@@ -264,7 +432,8 @@ class DocxProcessor:
 
 def read_file(path: Union[str, Path], ocr: Any = AUTO) -> str:
     """
-    The text of a PDF, Word, image or text file, as RAGFuse stores it but in one piece.
+    The text of a file, as RAGFuse stores it but in one piece: PDF, Word, PowerPoint, Excel,
+    web page, image, Markdown or plain text.
     Needs no database, LLM or key. Scans and images are read with the `ocr` extra.
     """
     path = Path(path)
@@ -276,11 +445,24 @@ def read_file(path: Union[str, Path], ocr: Any = AUTO) -> str:
         processor = DocxProcessor()
     elif suffix in IMAGE_SUFFIXES:
         processor = ImageProcessor(ocr=ocr)
+    elif suffix in HTML_SUFFIXES:
+        processor = HTMLProcessor()
+    elif suffix == ".pptx":
+        processor = PowerPointProcessor()
+    elif suffix == ".xlsx":
+        processor = ExcelProcessor()
     else:
         processor = TextProcessor()
-    try:
+    with naming_the_file(path):
         return processor.read(path)
-    except DocumentProcessingError:
+
+
+@contextmanager
+def naming_the_file(path: Path) -> Iterator[None]:
+    """Turn any failure to read a file into a DocumentProcessingError that says which file."""
+    try:
+        yield
+    except RAGFuseError:
         raise
     except Exception as exc:  # the library for each file type has errors of its own
         raise DocumentProcessingError(f"{path.name}: this file could not be read ({exc})") from exc

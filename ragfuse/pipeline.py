@@ -20,7 +20,18 @@ from .providers.registry import (
     create_llm_provider,
 )
 from .utils.ocr import IMAGE_SUFFIXES, default_ocr
-from .utils.processors import TextProcessor, PDFProcessor, DocxProcessor, ImageProcessor, is_existing_file
+from .utils.processors import (
+    HTML_SUFFIXES,
+    DocxProcessor,
+    ExcelProcessor,
+    HTMLProcessor,
+    ImageProcessor,
+    PDFProcessor,
+    PowerPointProcessor,
+    TextProcessor,
+    is_existing_file,
+    naming_the_file,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -90,13 +101,18 @@ class RAGPipeline:
         self.vector_store = create_vector_store(self.config, self.embedding_provider)
         self.reranker = create_reranker(self.config)  # its model loads on first use
 
-        # Processors
+        self._make_processors()
+
+    def _make_processors(self) -> None:
         proc_cfg = self.config.processing
         self.text_processor = TextProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
         ocr = default_ocr()  # one reader for PDFs and images; its engine loads on first use
         self.pdf_processor = PDFProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap, ocr=ocr)
         self.docx_processor = DocxProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
         self.image_processor = ImageProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap, ocr=ocr)
+        self.html_processor = HTMLProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
+        self.powerpoint_processor = PowerPointProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
+        self.excel_processor = ExcelProcessor(proc_cfg.chunk_size, proc_cfg.chunk_overlap)
 
     @cached_property
     def llm(self) -> LLMProvider:
@@ -108,17 +124,21 @@ class RAGPipeline:
     def _process_source(self, src: Union[str, Path]) -> List[Document]:
         if is_existing_file(src):
             p = Path(src)
-            if p.suffix.lower() == ".pdf":
-                return self.pdf_processor.process(p)
-            elif p.suffix.lower() == ".docx":                      
-                return self.docx_processor.process(p)
-            elif p.suffix.lower() in IMAGE_SUFFIXES:
-                return self.image_processor.process(p)
-            elif p.suffix.lower() in {".txt", ".text"}:
-                return self.text_processor.process(p)
-            else:
-                # fallback: treat as text file
-                return self.text_processor.process(p)
+            suffix = p.suffix.lower()
+            with naming_the_file(p):
+                if suffix == ".pdf":
+                    return self.pdf_processor.process(p)
+                elif suffix == ".docx":
+                    return self.docx_processor.process(p)
+                elif suffix in IMAGE_SUFFIXES:
+                    return self.image_processor.process(p)
+                elif suffix in HTML_SUFFIXES:
+                    return self.html_processor.process(p)
+                elif suffix == ".pptx":
+                    return self.powerpoint_processor.process(p)
+                elif suffix == ".xlsx":
+                    return self.excel_processor.process(p)
+                return self.text_processor.process(p)  # Markdown, plain text and anything else
         # treat as inline text
         return self.text_processor.process(str(src))
 

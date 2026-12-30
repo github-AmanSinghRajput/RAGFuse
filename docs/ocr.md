@@ -90,12 +90,12 @@ the answer was built from:
 }
 ```
 
-The server accepts `.txt`, `.pdf` and `.docx` uploads by default. Scanned PDFs
+The server accepts PDF, Office, web page, Markdown and text uploads by default. Scanned PDFs
 already work once the extra is installed. To accept images too, add them to the
 allowlist:
 
 ```bash
-RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS=.txt,.pdf,.docx,.png,.jpg,.jpeg
+RAGFUSE_API_ALLOWED_UPLOAD_EXTENSIONS=.txt,.md,.pdf,.docx,.html,.htm,.pptx,.xlsx,.png,.jpg,.jpeg
 ```
 
 The server checks that each upload's first bytes match its extension (a PNG must

@@ -122,7 +122,8 @@ def build_server_config(
 @app.command()
 def read(
     file: Path = typer.Argument(
-        ..., exists=True, dir_okay=False, help="A txt, pdf or docx file, or a scan, png or jpg with the ocr extra."
+        ..., exists=True, dir_okay=False,
+        help="A pdf, docx, pptx, xlsx, html, md or txt file, or a scan, png or jpg with the ocr extra.",
     ),
     out: Optional[Path] = typer.Option(None, "--out", "-o", dir_okay=False, help="Save the text to this file."),
 ):
@@ -150,7 +151,7 @@ def read(
 
 @app.command()
 def ingest(
-    paths: List[str] = typer.Argument(..., help="One or more file paths (txt/pdf/docx, or png/jpg with the ocr extra) or raw strings."),
+    paths: List[str] = typer.Argument(..., help="One or more files (pdf, docx, pptx, xlsx, html, md, txt, or a scan, png or jpg with the ocr extra) or raw strings."),
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="YAML config file."),
     collection: Optional[str] = typer.Option(None, "--collection", "-n", help="Vector-store collection name."),
     persist_dir: Optional[str] = typer.Option(None, "--persist-dir", "-p", help="Chroma persist directory."),
