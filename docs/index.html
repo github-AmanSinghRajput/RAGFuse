@@ -74,6 +74,14 @@ h1{font:500 clamp(44px,5.5vw,78px)/1.02 var(--serif);letter-spacing:-.025em;max-
 .slip .a{padding:15px 26px 0;font-weight:500;line-height:1.5}
 .slip .f{padding:4px 26px 20px;font:500 14px/1.5 var(--mono);color:var(--oak)}
 
+/* once, when the page opens: the marker is drawn, then the card arrives */
+@media (prefers-reduced-motion:no-preference){
+  .marker{animation:mark .9s cubic-bezier(.6,0,.2,1) .6s both}
+  .slip{animation:arrive .5s cubic-bezier(.2,.7,.3,1) 1.35s both}
+  @keyframes mark{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+  @keyframes arrive{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+}
+
 /* ---------- sections ---------- */
 .works{padding:52px 0 20px;display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:20px 40px;color:var(--muted);font-size:15px}
 .works ul{display:flex;gap:16px 24px;flex-wrap:wrap;list-style:none;padding:0}
