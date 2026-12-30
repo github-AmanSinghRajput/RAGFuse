@@ -38,7 +38,7 @@ ragfuse ask "How long is the fan guaranteed?"
 - Optional reranking with a small local model ([Reranking](#reranking)).
 
 **Answers with sources**
-- Every answer comes with the passages it was built from and the files they are in.
+- Every answer comes with the passages it was built from, the files they are in and their PDF pages. On a scan, you also get the spot on the page ([guide](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md#where-on-the-page-a-passage-came-from)).
 - Read the answer while it is written, in the terminal, in Python and over the REST API ([Streaming](#streaming)).
 
 **Fits what you already run**
@@ -229,6 +229,7 @@ warning if it is reachable from the network without one.
     - `persist_dir` (optional): must match the server's configured Chroma directory
     - `filters` (optional): a filter in the [shared filter language](#filtering), e.g. `{"source": "docs/sample.txt"}`
     - `rerank` (optional): turn [reranking](#reranking) on or off for this question (bool, default: the server's setting)
+  - Returns `answer`, `sources` (the file names) and `passages`: the file, PDF page and, on scans, the [spots on the page](https://github.com/github-AmanSinghRajput/RAGFuse/blob/main/docs/ocr.md#where-on-the-page-a-passage-came-from) of each passage
 - `POST /query/stream`
   - The same JSON body as `POST /query`. The answer arrives as [Server-Sent Events](#streaming) while it is written.
 - `GET /query`
@@ -313,7 +314,7 @@ event: text
 data: {"text": "retrieval-augmented generation [Doc 1]."}
 
 event: done
-data: {"answer": "RAG stands for retrieval-augmented generation [Doc 1].", "sources": ["docs/sample.txt"]}
+data: {"answer": "RAG stands for retrieval-augmented generation [Doc 1].", "sources": ["docs/sample.txt"], "passages": [{"source": "docs/sample.txt"}]}
 ```
 
 - It works with every LLM provider, including local ones.
@@ -325,8 +326,8 @@ data: {"answer": "RAG stands for retrieval-augmented generation [Doc 1].", "sour
 
 ## Filtering
 
-Restrict retrieval by metadata: the file a chunk came from (`source`), its position (`chunk_index`),
-or any simple field you attach. The same filter works on every vector store.
+Restrict retrieval by metadata: the file a chunk came from (`source`), its PDF page (`page`), its position
+(`chunk_index`), or any simple field you attach. The same filter works on every vector store.
 
 | Operator | Meaning | Example |
 |---|---|---|

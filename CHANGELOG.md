@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented here.
 
+## [Unreleased]
+
+### Added
+- Passages from a PDF know their page. `ragfuse ask` lists sources as `boiler.pdf, page 2`, the LLM sees the page next to the file name, and `metadata["page"]` (with `metadata["last_page"]` when a passage runs on to a later page) works in filters on every vector store.
+- Passages from scanned pages and images also know the spot they were read from: `metadata["spots"]` holds a page number and a box for each part, as fractions of the page, ready to draw over a picture of it.
+- REST API: `POST /query`, `GET /query` and the last event of `POST /query/stream` return `passages`, with the file, page and spots of each one. `sources` is unchanged.
+
+### Upgrading from 1.3
+- Files you already stored get pages and spots when you ingest them again.
+
 ## [1.3.1] - 2026-12-24
 
 ### Fixed

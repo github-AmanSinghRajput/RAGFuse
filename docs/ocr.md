@@ -37,7 +37,49 @@ scanned page or an image: about 1 GB, kept in the Hugging Face cache
 `HF_HUB_OFFLINE=1`. RAGFuse loads the models once per process and reuses them,
 so the REST server pays the start-up cost once, not on every upload.
 
+## Where on the page a passage came from
+
+Every passage from a PDF keeps its page number, typed or scanned. A passage that
+was read by OCR also keeps the spots on the page it came from.
+
+```python
+import json
+
+for passage in pipe.get_similar_documents("How long is the fan guaranteed?"):
+    print(passage.metadata["source"], passage.metadata.get("page"))
+    for spot in json.loads(passage.metadata.get("spots", "[]")):
+        left, top, right, bottom = spot["box"]
+        print(spot["page"], left, top, right, bottom)
+```
+
+- `page` is the page the passage starts on, counted from 1. `last_page` is there
+  only when the passage runs on to a later page.
+- `spots` is JSON text, because not every vector store can keep a list. Each
+  spot is one text block or table: its page, and a box as fractions of the page
+  width and height from the top left corner. Multiply by the size of your page
+  picture to draw it.
+- A PNG or JPEG file has spots and no `page`. Typed pages have a `page` and no
+  spots.
+- Files stored before this version get both when you ingest them again.
+
 ## REST API
+
+Answers carry the same information in `passages`, one entry for each passage
+the answer was built from:
+
+```json
+{
+  "answer": "The fan is guaranteed for 5 years [Doc 1].",
+  "sources": ["boiler.pdf"],
+  "passages": [
+    {
+      "source": "boiler.pdf",
+      "page": 1,
+      "spots": [{"page": 1, "box": [0.0994, 0.3, 0.8936, 0.445]}]
+    }
+  ]
+}
+```
 
 The server accepts `.txt`, `.pdf` and `.docx` uploads by default. Scanned PDFs
 already work once the extra is installed. To accept images too, add them to the
@@ -80,4 +122,4 @@ later on Apple Silicon.
   and `ragfuse ask`.
 - The unit tests cover page order, runs of scanned pages, a failed OCR call,
   missing-extra messages and upload checks. The real-engine tests run in CI on
-  Linux on every push (`tests/test_ocr.py`).
+  Linux on every push (`tests/test_ocr.py`, `tests/test_places.py`).

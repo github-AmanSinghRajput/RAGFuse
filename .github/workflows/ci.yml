@@ -56,7 +56,7 @@ jobs:
         run: uv pip install -e ".[dev,ocr]"
       - name: Run the OCR tests with the real engine
         # The first conversion downloads Docling's models (about 1 GB) from Hugging Face.
-        run: python -m pytest tests/test_ocr.py
+        run: python -m pytest tests/test_ocr.py tests/test_places.py
 
   integration:
     name: Weaviate, Qdrant and PostgreSQL servers (Python 3.12)
