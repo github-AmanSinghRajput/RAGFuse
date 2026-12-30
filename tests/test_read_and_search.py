@@ -128,6 +128,7 @@ def test_ask_without_a_key_is_a_message(store):
 
 
 def test_the_server_does_not_start_without_a_key(store, monkeypatch):
+    pytest.importorskip("fastapi")
     uvicorn = pytest.importorskip("uvicorn")
     started = []
     monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: started.append(args))
